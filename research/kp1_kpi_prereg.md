@@ -123,3 +123,20 @@ Stage 1 proves no edge; it only says whether public data knows more than a trend
   Brier below the market mid's. COIN is scored separately and shown next to them.
 - Kill: after 2 full seasons, stop paper trading if the market mid's Brier is at or below the model's on every KPI.
   End: after 8 seasons without the bar, report "inconclusive" and stop.
+
+## Amendment 1 (2026-11-28, before any KPI binary price was seen)
+
+Committed after launch (Cboe, 2026-11-24) and before any quote for these contracts was read. Evan chose it on
+2026-11-28. Nothing else in sections 1-6 changes.
+
+- **Why:** Robinhood's MCP has no tools for these contracts (no option chain for KCMAR, no prediction-market search),
+  so the section 6 rule that only Robinhood MCP snapshots count could block a verdict for good.
+- **Quote source:** Cboe's public delayed quotes are now a counting source. A paper trade on them counts toward the pass
+  bar only if the quote it buys at (call ask or put ask, at the same strike and expiry) was no higher on the 14:30 CT
+  snapshot and the 14:50 CT final snapshot of the last trading day, and both snapshots were two-sided with size >= 10.
+  The fill is the higher of the two asks. A trade that misses this check is logged and scored but doesn't count.
+- **Settlement precision:** Cboe's contract specifications settle on the reported figure in the contract's scale,
+  truncated to the third decimal. Model probabilities and settlement use that value; section 5's Stage 1 scoring
+  stays as run.
+- **Next report dates:** Cboe's KPI pages show the next HOOD, MARA and COIN reports on or near 2027-03-02. Stage 2
+  starts with those reports.
