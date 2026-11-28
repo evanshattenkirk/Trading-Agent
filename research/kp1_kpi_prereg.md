@@ -132,9 +132,10 @@ Committed after launch (Cboe, 2026-11-24) and before any quote for these contrac
 - **Why:** Robinhood's MCP has no tools for these contracts (no option chain for KCMAR, no prediction-market search),
   so the section 6 rule that only Robinhood MCP snapshots count could block a verdict for good.
 - **Quote source:** Cboe's public delayed quotes are now a counting source. A paper trade on them counts toward the pass
-  bar only if the quote it buys at (call ask or put ask, at the same strike and expiry) was no higher on the 14:30 CT
-  snapshot and the 14:50 CT final snapshot of the last trading day, and both snapshots were two-sided with size >= 10.
-  The fill is the higher of the two asks. A trade that misses this check is logged and scored but doesn't count.
+  bar only if section 6's buy condition for that strike and side (P − ask >= 0.10, or (1 − P) − put ask >= 0.10) holds
+  on both the 14:30 CT snapshot and the 14:50 CT final snapshot of the last trading day, each with the P refreshed at
+  that time, and both snapshots are two-sided with size >= 10. The fill is the higher of the two asks. A trade that
+  misses this check is logged and scored but doesn't count.
 - **Settlement precision:** Cboe's contract specifications settle on the reported figure in the contract's scale,
   truncated to the third decimal. Model probabilities and settlement use that value; section 5's Stage 1 scoring
   stays as run.
