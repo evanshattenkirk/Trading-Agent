@@ -135,9 +135,25 @@ def which_snap(ct_hm: str) -> str | None:
     return None
 
 
+MAX_REPORT_LAG_DAYS = 120   # a quarter's report comes well inside this; a later expiry belongs to the next report
+
+
+def pair_expiry(db: sqlite3.Connection, pair: dict) -> str | None:
+    """The pair's Cboe expiry, fixed once: the first expiry after quarter_end seen in any snapshot of the root,
+    and no later than quarter_end + MAX_REPORT_LAG_DAYS (section 2). Never rolls to the next report's expiry."""
+    qe = date.fromisoformat(pair["quarter_end"])
+    hi = date.fromordinal(qe.toordinal() + MAX_REPORT_LAG_DAYS).isoformat()
+    row = db.execute("SELECT MIN(expiry) FROM cboe_quotes WHERE root=? AND expiry > ? AND expiry <= ?",
+                     (pair["cboe_root"], pair["quarter_end"], hi)).fetchone()
+    return row[0] if row else None
+
+
 def load_days(db: sqlite3.Connection, pair: dict) -> dict:
     """{day: {"A"|"B": (cboe rows for the pair's expiry, kalshi rows)}} from full-slot snapshots."""
     days: dict = defaultdict(dict)
+    expiry = pair_expiry(db, pair)
+    if expiry is None:
+        return days
     snaps = db.execute("SELECT id, ct, venue, name FROM snapshots WHERE slot='full' AND n > 0 AND "
                        "((venue='cboe' AND name=?) OR (venue='kalshi' AND name=?)) ORDER BY id",
                        (pair["cboe_root"], pair["kalshi_event"])).fetchall()
@@ -154,10 +170,9 @@ def load_days(db: sqlite3.Connection, pair: dict) -> dict:
     for key in set(cb) & set(ks):
         crow = [dict(zip(cols_c, r)) for r in db.execute(
             f"SELECT {','.join(cols_c)} FROM cboe_quotes WHERE snap_id=?", (cb[key],))]
-        exp = sorted({r["expiry"] for r in crow if r["expiry"] > pair["quarter_end"]})
-        if not exp:
-            continue
-        crow = [r for r in crow if r["expiry"] == exp[0]]
+        crow = [r for r in crow if r["expiry"] == expiry]
+        if not crow:
+            continue          # the pair's expiry is gone from this snapshot: skip it, never roll forward
         krow = [dict(zip(cols_k, r)) for r in db.execute(
             f"SELECT {','.join(cols_k)} FROM kalshi_quotes WHERE snap_id=?", (ks[key],))]
         days[key[0]][key[1]] = (crow, krow)
@@ -171,6 +186,20 @@ def kalshi_results(db: sqlite3.Connection, event: str) -> dict:
                              "ORDER BY snap_id", (event,)):
         out[t] = res
     return out
+
+
+def kalshi_disagrees(res: dict, rungs_x: dict, v: float | None, u: float) -> list[str]:
+    """Kalshi markets whose settled result can't come from a figure within u of the reported v (section 2)."""
+    if v is None:
+        return []
+    bad = []
+    for t, r in res.items():
+        x = rungs_x.get(t)
+        if x is None:
+            continue
+        if (r == "yes" and x >= v + u - EPS) or (r == "no" and x < v - u - EPS):
+            bad.append(t)
+    return sorted(bad)
 
 
 # ------------------------------------------------------------------ settlement
@@ -236,7 +265,14 @@ def score_pair(db, pair: dict, settle: dict, fee_2027: float) -> dict:
             briers.append({"strike": q["strike"], "cboe": ((q["bid"] + q["ask"]) / 2 - y) ** 2,
                            "kalshi": (f[0] - y) ** 2})
     both = sum(1 for d in days.values() if "A" in d and "B" in d)
-    return {"pair": pair["pair"], "days": both, "locks": locks, "rv": rv, "brier": briers, "settled": v is not None}
+    xs = {t: x / pair["scale"] for t, x in db.execute(
+        "SELECT ticker, floor_strike FROM kalshi_quotes WHERE event=? AND floor_strike IS NOT NULL",
+        (pair["kalshi_event"],))}
+    mismatch = kalshi_disagrees(res, xs, v, pair["u"])
+    if mismatch:        # reported and dropped from KX1-R and the Brier comparison; locks stay (a lost lock is FAIL)
+        rv, briers = [], []
+    return {"pair": pair["pair"], "days": both, "locks": locks, "rv": rv, "brier": briers, "settled": v is not None,
+            "kalshi_mismatch": mismatch}
 
 
 def clustered_t(rows: list[dict]) -> tuple[float | None, float | None, int]:
@@ -265,7 +301,10 @@ def verdict_l(locks: list[dict]) -> str:
         return "no counted locks"
     mean_locked = st.mean(r["locked"] for r in locks)
     ok = len({d for _, d in counted_days}) >= 3 and len(reports) >= 2 and mean_locked >= 0.03 - EPS
-    return ("PASS" if ok else "not passed") + (f": {len(locks)} locks on {len({d for _, d in counted_days})} days in "
+    head = "not passed"
+    if ok:
+        head = "PASS" if all(r["pnl"] is not None for r in locks) else "pending settlement (would pass)"
+    return head + (f": {len(locks)} locks on {len({d for _, d in counted_days})} days in "
                                                f"{len(reports)} reports, mean locked ${mean_locked:.3f}/contract")
 
 
@@ -285,7 +324,7 @@ def main(argv=None) -> int:
     rv = [r for p in res for r in p["rv"]]
     m, t, n = clustered_t(rv)
     br = [b for p in res for b in p["brier"]]
-    summary = {"pairs": [{k: p[k] for k in ("pair", "days", "settled")} | {"locks": len(p["locks"]), "rv": len(p["rv"])}
+    summary = {"pairs": [{k: p[k] for k in ("pair", "days", "settled", "kalshi_mismatch")} | {"locks": len(p["locks"]), "rv": len(p["rv"])}
                          for p in res],
                "kx1_l": verdict_l(locks), "kx1_r": {"trades": len(rv), "mean_pnl": m, "t": t, "reports": n},
                "brier": {"n": len(br), "cboe": st.mean(b["cboe"] for b in br) if br else None,
@@ -297,8 +336,10 @@ def main(argv=None) -> int:
     lines = ["# KX1 report", "", f"KX1-L: {summary['kx1_l']}", "",
              f"KX1-R: {len(rv)} trades, mean P&L/contract {m}, t {t} over {n} reports", "",
              f"Brier (last 14:50 CT snapshot, calls): Cboe {summary['brier']['cboe']}, Kalshi {summary['brier']['kalshi']} "
-             f"(n {len(br)})", "", "| Pair | days with both snapshots | locks | RV trades | settled |", "|---|---|---|---|---|"]
-    lines += [f"| {p['pair']} | {p['days']} | {len(p['locks'])} | {len(p['rv'])} | {p['settled']} |" for p in res]
+             f"(n {len(br)})", "", "| Pair | days with both snapshots | locks | RV trades | settled | Kalshi disagrees |",
+             "|---|---|---|---|---|---|"]
+    lines += [f"| {p['pair']} | {p['days']} | {len(p['locks'])} | {len(p['rv'])} | {p['settled']} | "
+              f"{', '.join(p['kalshi_mismatch']) or '-'} |" for p in res]
     (rd / "kx1_report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     return 0

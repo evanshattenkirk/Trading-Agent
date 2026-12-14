@@ -221,9 +221,36 @@ def test_score_pair_counts_lock_only_when_both_snapshots_hold_and_settles_it(tmp
 
 def test_verdict_l():
     lock = lambda rep, day, locked, pnl=None: {"report": rep, "day": day, "locked": locked, "pnl": pnl}  # noqa: E731
-    good = [lock("HOOD_2026Q4", "2027-01-05", 0.05), lock("HOOD_2026Q4", "2027-01-06", 0.04),
-            lock("META_2026Q4", "2027-01-07", 0.03)]
+    good = [lock("HOOD_2026Q4", "2027-01-05", 0.05, 0.05), lock("HOOD_2026Q4", "2027-01-06", 0.04, 0.04),
+            lock("META_2026Q4", "2027-01-07", 0.03, 0.03)]
     assert s.verdict_l(good).startswith("PASS")
+    unsettled = [dict(x, pnl=None) for x in good]
+    assert s.verdict_l(unsettled).startswith("pending settlement")     # no PASS before every lock is settled
     assert s.verdict_l(good[:2]).startswith("not passed")
     assert s.verdict_l(good + [lock("META_2026Q4", "2027-01-08", 0.05, pnl=-0.9)]).startswith("FAIL")
     assert s.verdict_l([]) == "no counted locks"
+
+
+def test_pair_expiry_is_pinned_and_never_rolls_to_the_next_report(tmp_path):
+    pair = json.loads((HERE / "kx1_pairs.json").read_text())[0]          # HOOD funded, Q4 2026
+    ra = [rung(29.0, 0.45, 0.48, ticker="K29")]
+    q4 = [quote("C", 29.0, 0.38, 0.40)]                                  # expiry 2027-03-02
+    q1 = [dict(quote("C", 29.0, 0.38, 0.40, sym="KCHOD270505C00029000"), expiry="2027-05-05")]
+    db = _db_with_day(tmp_path, q4, q4, ra, ra)
+    assert s.pair_expiry(db, pair) == "2027-03-02"
+    (tmp_path / "c").mkdir()
+    db2 = _db_with_day(tmp_path / "c", q1, q1, ra, ra)                   # only the next report's expiry is listed
+    assert s.pair_expiry(db2, pair) is None                              # 2027-05-05 > quarter end + 120 days
+    assert s.score_pair(db2, pair, {}, 0.02)["locks"] == []
+
+
+def test_kalshi_disagreement_drops_the_pair_from_rv_and_brier(tmp_path):
+    assert s.kalshi_disagrees({"A": "yes", "B": "no"}, {"A": 28.9, "B": 29.1}, 29.0, 0.1) == []
+    assert s.kalshi_disagrees({"A": "yes"}, {"A": 29.1}, 29.0, 0.1) == ["A"]     # Above 29.1 can't be yes at 29.0
+    assert s.kalshi_disagrees({"B": "no"}, {"B": 28.8}, 29.0, 0.1) == ["B"]      # Above 28.8 can't be no at 29.0
+    pair = json.loads((HERE / "kx1_pairs.json").read_text())[0]
+    rungs = [rung(28.8, 0.80, 0.84, ticker="K288"), rung(29.0, 0.40, 0.44, ticker="K29")]
+    cb = [quote("C", 29.0, 0.40, 0.45)]                                  # an RV buy (edge 0.07)
+    db = _db_with_day(tmp_path, cb, cb, rungs, rungs, result="no")       # both 'no': Above 28.8 'no' disagrees
+    out = s.score_pair(db, pair, {"HOOD_2026Q4": {"KCHOD": 29.0}}, 0.02)
+    assert out["kalshi_mismatch"] == ["K288"] and out["rv"] == [] and out["brier"] == []
