@@ -3,7 +3,8 @@
 # review page (com.agentdesk.review: the last saved session, read-only, on the same port while the engine is off),
 # the Friday Quant job (com.agentdesk.quant, tools/quant_week.sh: SIP replay, weekly report, monthly prune;
 # --no-quant leaves it out and removes an installed one) and the phone alerts (com.agentdesk.watch: every 5 min,
-# texts ALERT_IMESSAGE_TO from .env when the Manager panel turns amber or red).
+# texts ALERT_IMESSAGE_TO from .env when the Manager panel turns amber or red) and the KPI binary quote recorder
+# (com.agentdesk.kpi, research/kx1_quotes.py: Cboe KPI binary and Kalshi quotes, read-only, into ~/.agentdesk/kpi).
 #
 # Like the recorder, it deploys a pinned copy of the code and its own venv (~/.agentdesk/paper-app), because
 # macOS blocks background jobs from reading ~/Desktop and edits to the working copy shouldn't change a running
@@ -30,6 +31,8 @@ QUANT="com.agentdesk.quant"
 QUANT_PLIST="$HOME/Library/LaunchAgents/$QUANT.plist"
 WATCH="com.agentdesk.watch"
 WATCH_PLIST="$HOME/Library/LaunchAgents/$WATCH.plist"
+KPI="com.agentdesk.kpi"
+KPI_PLIST="$HOME/Library/LaunchAgents/$KPI.plist"
 NO_LOAD=no FORCE=no DIRTY=no NO_QUANT=no
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -50,7 +53,7 @@ if [ "$FORCE" != yes ] && why="$(engine_running)"; then
 fi
 
 mkdir -p "$HOME/.agentdesk/paper" "$HOME/.agentdesk/review" "$HOME/.agentdesk/reports" "$HOME/.agentdesk/alerts" \
-  "$HOME/Library/LaunchAgents"
+  "$HOME/.agentdesk/kpi" "$HOME/Library/LaunchAgents"
 new_release "$APP" "$REPO"
 build_venv
 run_tests
@@ -67,6 +70,7 @@ write_plist "$APP/src/tools/launchd/$LABEL.plist" "$PLIST"
 write_plist "$APP/src/tools/launchd/$REVIEW.plist" "$REVIEW_PLIST"
 [ "$NO_QUANT" = yes ] || write_plist "$APP/src/tools/launchd/$QUANT.plist" "$QUANT_PLIST"
 write_plist "$APP/src/tools/launchd/$WATCH.plist" "$WATCH_PLIST"
+write_plist "$APP/src/tools/launchd/$KPI.plist" "$KPI_PLIST"
 if [ "$NO_LOAD" = yes ]; then
   echo "Not loaded (--no-load)."
   exit 0
@@ -116,3 +120,8 @@ echo "  If macOS asks whether python3 (or osascript) may control Messages, click
 echo "  'AgentDesk alerts are on'. To send it again by hand: cd ~/.agentdesk/paper-app/src && ../.venv/bin/python -m agentdesk alerts --test"
 grep -q '^ALERT_IMESSAGE_TO=.' "$APP/src/.env" 2>/dev/null \
   || echo "WARNING: no ALERT_IMESSAGE_TO in .env, so alerts are Mac banners only. Add it to ~/Trading-Agent/.env and install again."
+# KPI binary quotes (KX1 / KP1 Stage 2). Read-only public quotes, so it loads even while an engine runs.
+load_job "$KPI" "$KPI_PLIST"   # KPI
+echo "Loaded $KPI: Cboe KPI binary + Kalshi quotes at :30 08:30-14:30 and 14:50 (system time; keep the Mac on Central)"
+echo "  into ~/.agentdesk/kpi/quotes.db; log ~/.agentdesk/kpi/kpi.log. One-off check:"
+echo "  cd ~/.agentdesk/paper-app/src && ../.venv/bin/python research/kx1_quotes.py --check"

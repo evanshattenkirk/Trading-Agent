@@ -175,6 +175,16 @@ figures are typed into research/kp1_inputs/ with a source URL per row; on-chain 
     python research/kp1_fetch.py                      # research/data/kp1/mara_blocks.csv, network_heights.csv, coinbase_daily.csv
     python research/kp1_kpi_nowcast.py                # kp1_kpi_nowcast.md / kp1_kpi_nowcast_results.json
 
+KX1, Cboe KPI binaries priced against Kalshi's markets on the same reported figure (rules in kx1_prereg.md, frozen
+2026-12-14 before any Cboe KPI price was read): locks across the two venues and Cboe legs cheap against Kalshi's
+fair value, for HOOD funded customers, HOOD Gold subscribers and Meta DAP (pairs in kx1_pairs.json). Quotes are
+recorded on the Mac by launchd com.agentdesk.kpi (Cboe refuses cloud servers; KP1 Stage 2 reads the same
+snapshots for all 109 roots in kpi_roots.json); settlement figures go in kx1_settlements.json:
+
+    python research/kx1_quotes.py --check             # one read of KCHOD and one Kalshi event, writes nothing
+    python research/kx1_quotes.py --slot full         # one snapshot into ~/.agentdesk/kpi/quotes.db (+ raw/)
+    python research/kx1_score.py                      # ~/.agentdesk/kpi/kx1_report.md / kx1_report.json
+
 Book D fill-quality study (spec docs/superpowers/specs/2026-11-09-d-fill-quality-design.md, pass rule fixed
 before any run): each D leg's resting-then-walking limit order replayed on ThetaData tick trades with the NBBO,
 then D re-scored at the measured cost per leg:

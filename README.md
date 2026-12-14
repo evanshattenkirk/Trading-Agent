@@ -267,7 +267,7 @@ The **MANAGER** button in the dashboard header (green, amber or red, with a coun
 - the engine's Robinhood calls: last good call, counts for the last 15 minutes and the day, reconnects
 - the recorder writing, SPY prints arriving, the engine running, any halts
 - the crew's Claude calls
-- the five launchd jobs
+- the six launchd jobs
 
 Each amber or red row says what to do and gives the exact Terminal command with a Copy button. The panel reads local files only and never shows a token or an account number; it has no buttons that change anything.
 
