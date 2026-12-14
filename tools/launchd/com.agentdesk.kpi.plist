@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: tools/install_paper.sh fills in __APP__ and __HOME__ and loads it as a per-user LaunchAgent.
+     KX1 / KP1 Stage 2 quote recorder (research/kx1_prereg.md): Cboe KPI binary delayed quotes and the paired Kalshi
+     markets, read-only, into ~/.agentdesk/kpi. Fires at :30 from 08:30 to 14:30 and at 14:50 in the Mac's SYSTEM
+     time zone (keep the Mac on Central); research/kx1_quotes.py picks its slot from the Central time and does
+     nothing outside its windows or on weekends. No broker, no orders. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.agentdesk.kpi</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__APP__/.venv/bin/python</string>
+    <string>__APP__/src/research/kx1_quotes.py</string>
+    <string>--out</string>
+    <string>__HOME__/.agentdesk/kpi</string>
+  </array>
+  <key>WorkingDirectory</key><string>__APP__/src</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONUNBUFFERED</key><string>1</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict>
+  </array>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>__HOME__/.agentdesk/kpi/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.agentdesk/kpi/launchd.err.log</string>
+</dict>
+</plist>

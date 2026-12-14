@@ -1,0 +1,14 @@
+[
+  {"pair": "HOOD_FUNDED_2026Q4", "report": "HOOD_2026Q4", "cboe_root": "KCHOD", "quarter_end": "2026-12-31",
+   "kalshi_event": "KXHOODA-28JANFUNDED", "scale": 1000000.0, "u": 0.1},
+  {"pair": "HOOD_GOLD_2026Q4", "report": "HOOD_2026Q4", "cboe_root": "KEHOD", "quarter_end": "2026-12-31",
+   "kalshi_event": "KXHOODA-27FEBGOLDSUBS", "scale": 1000000.0, "u": 0.1},
+  {"pair": "META_DAP_2026Q4", "report": "META_2026Q4", "cboe_root": "KCMET", "quarter_end": "2026-12-31",
+   "kalshi_event": "KXMETAA-28JANDAP", "scale": 1000000000.0, "u": 0.01},
+  {"pair": "HOOD_FUNDED_2027Q1", "report": "HOOD_2027Q1", "cboe_root": "KCHOD", "quarter_end": "2027-03-31",
+   "kalshi_event": "KXHOOD-27APRFUNDED", "scale": 1000000.0, "u": 0.1},
+  {"pair": "HOOD_GOLD_2027Q1", "report": "HOOD_2027Q1", "cboe_root": "KEHOD", "quarter_end": "2027-03-31",
+   "kalshi_event": "KXHOOD-27APRGOLDSUBS", "scale": 1000000.0, "u": 0.1},
+  {"pair": "META_DAP_2027Q1", "report": "META_2027Q1", "cboe_root": "KCMET", "quarter_end": "2027-03-31",
+   "kalshi_event": "KXMETA-27APRDAP", "scale": 1000000000.0, "u": 0.01}
+]
