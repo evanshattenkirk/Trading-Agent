@@ -1,0 +1,765 @@
+[
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KAAPL",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KBAPL",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KCAPL",
+"metric": "iPhone Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KDAPL",
+"metric": "Services Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KEAPL",
+"metric": "Americas Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AAPL",
+"report_time": "PM",
+"root": "KFAPL",
+"metric": "Greater China Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMD",
+"report_time": "PM",
+"root": "KAAMD",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "AMD",
+"report_time": "PM",
+"root": "KBAMD",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMD",
+"report_time": "PM",
+"root": "KCAMD",
+"metric": "Data Center Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMD",
+"report_time": "PM",
+"root": "KDAMD",
+"metric": "Client and Gaming Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMD",
+"report_time": "PM",
+"root": "KEAMD",
+"metric": "Operating Margin (%)",
+"scale": 1.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KAAMZ",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KBAMZ",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KCAMZ",
+"metric": "AWS Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KDAMZ",
+"metric": "North America Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KEAMZ",
+"metric": "International Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "AMZN",
+"report_time": "PM",
+"root": "KFAMZ",
+"metric": "Advertising Services Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "BAC",
+"report_time": "AM",
+"root": "KABAC",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "BAC",
+"report_time": "AM",
+"root": "KBBAC",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "BAC",
+"report_time": "AM",
+"root": "KCBAC",
+"metric": "Net Interest Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "BAC",
+"report_time": "AM",
+"root": "KDBAC",
+"metric": "Total Credit Loss Provisions ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "BAC",
+"report_time": "AM",
+"root": "KEBAC",
+"metric": "Net Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "C",
+"report_time": "AM",
+"root": "KACIT",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "C",
+"report_time": "AM",
+"root": "KBCIT",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "C",
+"report_time": "AM",
+"root": "KCCIT",
+"metric": "Net Interest Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "C",
+"report_time": "AM",
+"root": "KDCIT",
+"metric": "Total Provision for Credit Losses ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "C",
+"report_time": "AM",
+"root": "KECIT",
+"metric": "Net Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "COIN",
+"report_time": "PM",
+"root": "KZCOI",
+"metric": "Loss Per Share ($/share)",
+"scale": -1.0
+},
+{
+"company": "COIN",
+"report_time": "PM",
+"root": "KBCOI",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "COIN",
+"report_time": "PM",
+"root": "KCCOI",
+"metric": "Transaction Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "COIN",
+"report_time": "PM",
+"root": "KDCOI",
+"metric": "Subscription & Services Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "DIS",
+"report_time": "AM",
+"root": "KADIS",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "DIS",
+"report_time": "AM",
+"root": "KBDIS",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "DIS",
+"report_time": "AM",
+"root": "KCDIS",
+"metric": "Entertainment SVOD Operating Income ($m)",
+"scale": 1000000.0
+},
+{
+"company": "DIS",
+"report_time": "AM",
+"root": "KDDIS",
+"metric": "Experiences Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "DIS",
+"report_time": "AM",
+"root": "KEDIS",
+"metric": "Sports Segment Operating Income ($m)",
+"scale": 1000000.0
+},
+{
+"company": "F",
+"report_time": "PM",
+"root": "KAFOR",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "F",
+"report_time": "PM",
+"root": "KBFOR",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "F",
+"report_time": "PM",
+"root": "KCFOR",
+"metric": "Ford Pro Segment Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "F",
+"report_time": "PM",
+"root": "KDFOR",
+"metric": "Ford Model E Segment Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "F",
+"report_time": "PM",
+"root": "KEFOR",
+"metric": "Ford Blue Segment Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "GOOGL",
+"report_time": "PM",
+"root": "KAGOG",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "GOOGL",
+"report_time": "PM",
+"root": "KBGOG",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "GOOGL",
+"report_time": "PM",
+"root": "KCGOG",
+"metric": "YouTube Ads Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "GOOGL",
+"report_time": "PM",
+"root": "KDGOG",
+"metric": "Google Cloud Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "HOOD",
+"report_time": "PM",
+"root": "KAHOD",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "HOOD",
+"report_time": "PM",
+"root": "KBHOD",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "HOOD",
+"report_time": "PM",
+"root": "KCHOD",
+"metric": "Funded Customers (#m)",
+"scale": 1000000.0
+},
+{
+"company": "HOOD",
+"report_time": "PM",
+"root": "KDHOD",
+"metric": "Average Revenue Per User ($/user)",
+"scale": 1.0
+},
+{
+"company": "HOOD",
+"report_time": "PM",
+"root": "KEHOD",
+"metric": "Robinhood Gold Subscribers (#m)",
+"scale": 1000000.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KZINT",
+"metric": "Loss Per Share ($/share)",
+"scale": -1.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KBINT",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KCINT",
+"metric": "Client Computing Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KDINT",
+"metric": "Data Center and AI Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KEINT",
+"metric": "Intel Foundry Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "INTC",
+"report_time": "PM",
+"root": "KFINT",
+"metric": "Operating Margin (%)",
+"scale": 1.0
+},
+{
+"company": "JPM",
+"report_time": "AM",
+"root": "KAJPM",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "JPM",
+"report_time": "AM",
+"root": "KBJPM",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "JPM",
+"report_time": "AM",
+"root": "KCJPM",
+"metric": "Net Interest Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "JPM",
+"report_time": "AM",
+"root": "KDJPM",
+"metric": "Total Credit Loss Provisions ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "JPM",
+"report_time": "AM",
+"root": "KEJPM",
+"metric": "Net Income ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KZMAR",
+"metric": "Loss Per Share ($/share)",
+"scale": -1.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KBMAR",
+"metric": "Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KCMAR",
+"metric": "Total Blocks Won (#)",
+"scale": 1.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KDMAR",
+"metric": "Energized Hashrate (EH/s)",
+"scale": 1.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KEMAR",
+"metric": "Bitcoin Holdings (#k BTC)",
+"scale": 1000.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KFMAR",
+"metric": "Bitcoins Mined (#k BTC)",
+"scale": 1000.0
+},
+{
+"company": "MARA",
+"report_time": "PM",
+"root": "KGMAR",
+"metric": "Bitcoins Purchased (#k BTC)",
+"scale": 1000.0
+},
+{
+"company": "META",
+"report_time": "PM",
+"root": "KAMET",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "META",
+"report_time": "PM",
+"root": "KBMET",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "META",
+"report_time": "PM",
+"root": "KCMET",
+"metric": "Family Daily Active People (b)",
+"scale": 1000000000.0
+},
+{
+"company": "META",
+"report_time": "PM",
+"root": "KDMET",
+"metric": "Advertising Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "META",
+"report_time": "PM",
+"root": "KEMET",
+"metric": "Operating Margin (%)",
+"scale": 1.0
+},
+{
+"company": "MSFT",
+"report_time": "PM",
+"root": "KAMSF",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "MSFT",
+"report_time": "PM",
+"root": "KBMSF",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NFLX",
+"report_time": "PM",
+"root": "KANFX",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "NFLX",
+"report_time": "PM",
+"root": "KBNFX",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NFLX",
+"report_time": "PM",
+"root": "KCNFX",
+"metric": "UCAN Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NFLX",
+"report_time": "PM",
+"root": "KDNFX",
+"metric": "EMEA Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NFLX",
+"report_time": "PM",
+"root": "KENFX",
+"metric": "Operating Margin (%)",
+"scale": 1.0
+},
+{
+"company": "NVDA",
+"report_time": "PM",
+"root": "KANVD",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "NVDA",
+"report_time": "PM",
+"root": "KBNVD",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NVDA",
+"report_time": "PM",
+"root": "KCNVD",
+"metric": "Data Center Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "NVDA",
+"report_time": "PM",
+"root": "KDNVD",
+"metric": "Edge Computing Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "PLTR",
+"report_time": "PM",
+"root": "KAPLT",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "PLTR",
+"report_time": "PM",
+"root": "KBPLT",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "PLTR",
+"report_time": "PM",
+"root": "KCPLT",
+"metric": "Net Income ($m)",
+"scale": 1000000.0
+},
+{
+"company": "PLTR",
+"report_time": "PM",
+"root": "KDPLT",
+"metric": "Closed Deals of at Least $1 Million (#)",
+"scale": 1.0
+},
+{
+"company": "SMCI",
+"report_time": "PM",
+"root": "KASMC",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "SMCI",
+"report_time": "PM",
+"root": "KBSMC",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "SMCI",
+"report_time": "PM",
+"root": "KCSMC",
+"metric": "Gross Margin (%)",
+"scale": 1.0
+},
+{
+"company": "SMCI",
+"report_time": "PM",
+"root": "KDSMC",
+"metric": "Net Income ($m)",
+"scale": 1000000.0
+},
+{
+"company": "SOFI",
+"report_time": "AM",
+"root": "KASOF",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "SOFI",
+"report_time": "AM",
+"root": "KBSOF",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "SOFI",
+"report_time": "AM",
+"root": "KCSOF",
+"metric": "Technology Platform Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "SOFI",
+"report_time": "AM",
+"root": "KDSOF",
+"metric": "Financial Services Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "SOFI",
+"report_time": "AM",
+"root": "KESOF",
+"metric": "Lending Revenue ($m)",
+"scale": 1000000.0
+},
+{
+"company": "SPCX",
+"report_time": "PM",
+"root": "KZSPC",
+"metric": "Loss Per Share ($/share)",
+"scale": -1.0
+},
+{
+"company": "SPCX",
+"report_time": "PM",
+"root": "KBSPC",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TGT",
+"report_time": "AM",
+"root": "KATGT",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "TGT",
+"report_time": "AM",
+"root": "KBTGT",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TGT",
+"report_time": "AM",
+"root": "KCTGT",
+"metric": "Food & Beverage Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TGT",
+"report_time": "AM",
+"root": "KDTGT",
+"metric": "Apparel & Accessories Net Sales ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TGT",
+"report_time": "AM",
+"root": "KETGT",
+"metric": "Operating Margin (%)",
+"scale": 1.0
+},
+{
+"company": "TSLA",
+"report_time": "PM",
+"root": "KATSL",
+"metric": "Earnings Per Share ($/share)",
+"scale": 1.0
+},
+{
+"company": "TSLA",
+"report_time": "PM",
+"root": "KBTSL",
+"metric": "Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TSLA",
+"report_time": "PM",
+"root": "KCTSL",
+"metric": "Total Automotive Revenue ($b)",
+"scale": 1000000000.0
+},
+{
+"company": "TSLA",
+"report_time": "PM",
+"root": "KETSL",
+"metric": "Supercharger Connectors (#k)",
+"scale": 1000.0
+},
+{
+"company": "TSLA",
+"report_time": "PM",
+"root": "KFTSL",
+"metric": "Free Cash Flow ($b)",
+"scale": 1000000000.0
+}
+]
