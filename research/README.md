@@ -200,6 +200,18 @@ then D re-scored at the measured cost per leg:
 
 Result (2026-11-10): **FAIL**. Legs fill about half the spread from mid; D at the measured cost is −1.72% a trade (t −5.91).
 
+G1/G2, the gotobi effect in USD/JPY (rules in gotobi_prereg.md, frozen before any price was downloaded): long 03:00 ->
+09:55 Tokyo on the 5th, 10th, ... 30th, and the published fade to 12:00. HistData's free 1-minute bars and sampled
+ticks; the clock check found the stamps are New York time, not the EST the site documents (amendment 1):
+
+    python research/fetch_histdata_usdjpy.py m1 && python research/fetch_histdata_usdjpy.py holidays
+    python research/fetch_histdata_usdjpy.py spreads  # 48 months of ticks, measured and not kept (about 4 min)
+    python research/gotobi.py                         # gotobi.md / gotobi_results.json
+
+Result (2026-12-21): **G1 passes its bar on 2015-2022 and has stopped working since.** Out-of-sample +2.64 bp a trade
+after 6J costs (t +3.14), but 2021 on is +0.42 bp (t +0.40) and 2023 on is -1.64 bp (post hoc). **G2 fails** (M6J mean
+-0.02 bp). The agent can't trade yen futures or spot, and FXY is shut at the exit.
+
 ## Tests
 
     python -m pytest -q research/tests      # pyarrow is needed for the parquet tests (requirements.lock has it)
