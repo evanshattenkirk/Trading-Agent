@@ -256,7 +256,7 @@ def run(data: Path) -> dict:
     is_got = px.index.isin(got)
     tf = px.index.isin(tue_fri)
     G, O = px[is_got & tf], px[~is_got & tf]
-    spreads = pd.read_csv(data / "spreads.csv")
+    spreads = pd.read_csv(data / "spreads.csv", dtype={"at": str})
 
     def g1(p, t_in=T0300):
         return leg(p, t_in, T0955, +1)
@@ -301,6 +301,24 @@ def run(data: Path) -> dict:
         s[f"G1 the {n}th"] = g1(G[[n in named[d] for d in G.index]])
     res["sensitivities"] = {k: {p: {m: stats(net(within(v, r), m)) for m in ("gross", "6j")}
                                 for p, r in PERIODS.items()} for k, v in s.items()}
+    # after the result was seen: how the pass holds up (labelled post hoc in the report)
+    q = prices_at(opens, list(G.index), [594, 596])
+    G2 = G.join(q)
+    late = {"09:54": leg(G2, T0300, 594, +1), "09:55 (the rule)": g1(G), "09:56": leg(G2, T0300, 596, +1)}
+    tr = within(g1(G), OOS)
+    fresh, early = within(tr, FRESH), tr[tr.index < FRESH[0]]
+    usd = pd.Series(net(tr, "6j") / 1e4 * 12_500_000 / tr.px, index=pd.DatetimeIndex(tr.index))
+    res["posthoc"] = {
+        "exit": {k: {p: stats(net(within(v, r), "6j")) for p, r in PERIODS.items()} for k, v in late.items()},
+        "blocks": {k: {m: stats(net(v, m)) for m in ("gross", "6j", "m6j")} for k, v in
+                   (("2015-2020", early), ("2021-2022", fresh[fresh.index < date(2023, 1, 1)]),
+                    ("2023 on", fresh[fresh.index >= date(2023, 1, 1)]))},
+        "decay_t": welch(fresh.gross_bp, early.gross_bp),
+        "usd_6j": {k: {"trades": len(v), "mean": float(v.mean()), "total": float(v.sum()), "worst": float(v.min()),
+                       "max_dd": float((v.cumsum() - v.cumsum().cummax().clip(lower=0)).min())}
+                   for k, v in (("2015-2020", usd[:"2020"]), ("2021 on", usd["2021":]), ("2023 on", usd["2023":]))},
+        "skipped_by_year": {int(y): int(n) for y, n in pd.Series(
+            [d.year for d in G.index[G[[T0300, T0955]].isna().any(axis=1)]]).value_counts().sort_index().items()}}
     return res
 
 
@@ -345,6 +363,20 @@ def report(res: dict) -> str:
     for y in sorted(set(a) | set(b)):
         p, q = a.get(y, blank), b.get(y, blank)
         L += [f"| {y} | {p['n']} | {p['gross']:+.2f} | {p['6j']:+.2f} | {q['n']} | {q['gross']:+.2f} | {q['6j']:+.2f} |"]
+    h = res["posthoc"]
+    L += ["", "## Post hoc: how G1's pass holds up (chosen after seeing the result; not part of the bar)", "",
+          "| G1 trades in | trades | gross bp | gross t | 6J bp | 6J t | M6J bp |", "|---|---|---|---|---|---|---|"]
+    for k, v in h["blocks"].items():
+        L += [f"| {k} | {v['gross']['n']} | {v['gross']['mean']:+.2f} | {v['gross']['t']:+.2f} | {v['6j']['mean']:+.2f} | "
+              f"{v['6j']['t']:+.2f} | {v['m6j']['mean']:+.2f} |"]
+    L += ["", f"2021 on against 2015-2020, before cost: Welch t {h['decay_t']:+.2f}.", "",
+          "| Exit at | OOS 6J bp | t | 2021+ 6J bp | t |", "|---|---|---|---|---|"]
+    L += [f"| {k} | {v['oos']['mean']:+.2f} | {v['oos']['t']:+.2f} | {v['fresh']['mean']:+.2f} | {v['fresh']['t']:+.2f} |"
+          for k, v in h["exit"].items()]
+    L += ["", "| One 6J contract, after cost | trades | average | total | worst trade | max drawdown |", "|---|---|---|---|---|---|"]
+    L += [f"| {k} | {v['trades']} | ${v['mean']:+,.2f} | ${v['total']:+,.0f} | ${v['worst']:+,.0f} | ${v['max_dd']:+,.0f} |"
+          for k, v in h["usd_6j"].items()]
+    L += ["", "Skipped G1 days by year: " + ", ".join(f"{y}: {n}" for y, n in h["skipped_by_year"].items()) + "."]
     return "\n".join(L) + "\n"
 
 

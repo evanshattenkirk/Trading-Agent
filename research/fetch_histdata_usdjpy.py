@@ -107,7 +107,7 @@ def spread_rows(blob: bytes, y: int, m: int) -> list[dict]:
 def fetch_spreads(today: date) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     p = OUT / "spreads.csv"
-    have = pd.read_csv(p) if p.exists() else pd.DataFrame(columns=["year", "month"])
+    have = pd.read_csv(p, dtype={"at": str}) if p.exists() else pd.DataFrame(columns=["year", "month"])
     done = set(zip(have.year, have.month))
     jobs = [(y, m) for y in range(2015, today.year + 1) for m in (2, 5, 8, 11)
             if (y, m) not in done and (y, m) < (today.year, today.month)]
