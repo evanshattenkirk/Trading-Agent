@@ -88,3 +88,18 @@ without the 09:00 condition; G2 exits at 10:30 and 11:00; the same rules on non-
 
 - **Pass:** Evan decides whether to go further. It would need a venue the agent doesn't have, so nothing is built on a pass.
 - **Fail:** dropped, with the result committed.
+
+## Amendment 1 (2026-12-21, after the clock check, before any return, average or trade was computed)
+
+The clock check shows HistData's documentation is wrong: the stamps are **New York time with daylight saving**, not
+fixed EST. All 26 summers put payrolls at 08:30 on the stamp, and so do 22 of the 26 winters. Section 3's shift rule
+already corrects the summers by one hour.
+
+Four winters were inconclusive (2001 08:50, 2002 09:22, 2023 10:00, 2025 08:33): two to five first Fridays each, where
+one large move elsewhere wins. Dropping them would throw away two recent winters for no data reason, so a second check
+decides them: the currency week opens on Sunday and closes on Friday at 17:00 New York. If the year-season's median
+first bar after a weekend and median last bar before one are both within 2 minutes of 17:00 on the stamp, it is on the
+New York clock and is kept. Otherwise it is dropped as before. 2023 and 2025 pass (17:00 and 16:59); 2001 and 2002
+fail and their winters are dropped (in-sample only).
+
+The spread sample converts stamps the same way.
