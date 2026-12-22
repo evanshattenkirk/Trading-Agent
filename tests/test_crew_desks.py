@@ -288,6 +288,14 @@ def test_postmortem_clean_day():
     assert b["size_multiplier"] == 1.0
 
 
+def test_postmortem_says_a_book_was_halted_instead_of_a_quiet_day():            # review 2026-12-22
+    e, c = make()
+    e.risk.halt("SAFETY: no fresh quote for SPY 660C in 11s", flatten=True, scope="A")
+    b = c._postmortem_brief(at_ct(D, time(15, 5)))
+    assert "No trades" in b["headline"] and "halted" in b["headline"].lower()
+    assert any("no fresh quote" in n for n in b["notes"])
+
+
 def test_postmortem_flags_rule_breaks_and_round_trips():
     e, c = make()
     e.risk.add_blackout(at_ct(D, time(9, 0)), "CPI")          # blackout 08:50-09:20

@@ -65,6 +65,20 @@ def _minutes(journal: Path, day: date) -> set[float] | None:
         return None
 
 
+def first_session(journal: Path | str) -> str | None:
+    """The first day with saved minutes; days before it weren't measured (the table came with the 2026-12-22 fixes)."""
+    try:
+        db = sqlite3.connect(f"file:{journal}?mode=ro", uri=True, timeout=5)
+        try:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='engine_minutes'").fetchone():
+                return None
+            return db.execute("SELECT MIN(session) FROM engine_minutes").fetchone()[0]
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None
+
+
 def session(journal: Path | str, day: date, cfg, until: float | None = None) -> Coverage | None:
     """`day`'s coverage, or None when the journal can't be read right now (that isn't a missed day)."""
     got = _minutes(Path(journal), day)

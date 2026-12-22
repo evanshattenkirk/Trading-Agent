@@ -230,7 +230,7 @@ def postmortem_brief(crew, now: float) -> dict:
                             "why": f"round trip: peaked +{(p.peak / p.entry - 1) * 100:.0f}%, closed {pct * 100:.0f}%"})
         rows.append((p, pct, bad))
     if not trades:
-        head = "No trades today. Nothing to audit."
+        head = "No trades today: book A was halted." if e.risk.st.halted else "No trades today. Nothing to audit."
     elif breaks:
         head = f"{len(breaks)} rule break(s) in {len(trades)} trades. Check the engine: {breaks[0]['why']}"
     else:
@@ -241,6 +241,8 @@ def postmortem_brief(crew, now: float) -> dict:
             k = str(s.get("why", "")).split(" (")[0][:40]
             skips[k] = skips.get(k, 0) + 1
     notes = [f"{b['trade']}: {b['why']}" for b in breaks][:2] + [f"{r['trade']}: {r['why']}" for r in reviews][:1]
+    if e.risk.st.halted:
+        notes.append(f"Halted: {e.risk.st.halt_reason}")
     if skips:
         notes.append("Skipped: " + ", ".join(f"{k} x{n}" for k, n in sorted(skips.items(), key=lambda x: -x[1])[:3]))
     notes.append(f"Size today {int(e.risk.st.size_mult * 100)}%")
