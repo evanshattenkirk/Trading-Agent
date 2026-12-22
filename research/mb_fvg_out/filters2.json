@@ -1,0 +1,206 @@
+{
+ "A": {
+  "mid1": {
+   "all": {
+    "sessions": 1269,
+    "trades": 5107,
+    "mean_day": -39.27,
+    "t": -6.59,
+    "per_trade": -9.76
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 1093,
+    "mean_day": -39.55,
+    "t": -3.68,
+    "per_trade": -11.47
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 4014,
+    "mean_day": -39.18,
+    "t": -5.52,
+    "per_trade": -9.29
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 1269,
+    "trades": 5102,
+    "mean_day": -46.66,
+    "t": -7.83,
+    "per_trade": -11.61
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 1089,
+    "mean_day": -56.39,
+    "t": -5.3,
+    "per_trade": -16.41
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 4013,
+    "mean_day": -43.42,
+    "t": -6.11,
+    "per_trade": -10.3
+   }
+  },
+  "by_symbol": {
+   "qqq": {
+    "sessions": 1269,
+    "trades": 2669,
+    "per_trade": -9.55
+   },
+   "iwm": {
+    "sessions": 1089,
+    "trades": 2438,
+    "per_trade": -9.98
+   }
+  }
+ },
+ "A+FVG": {
+  "mid1": {
+   "all": {
+    "sessions": 1269,
+    "trades": 3552,
+    "mean_day": -27.81,
+    "t": -6.27,
+    "per_trade": -9.94,
+    "vs_A_day": 11.46,
+    "vs_A_t": 3.27
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 761,
+    "mean_day": -26.39,
+    "t": -3.18,
+    "per_trade": -10.99,
+    "vs_A_day": 13.16,
+    "vs_A_t": 1.94
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 2791,
+    "mean_day": -28.29,
+    "t": -5.42,
+    "per_trade": -9.65,
+    "vs_A_day": 10.9,
+    "vs_A_t": 2.66
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 1269,
+    "trades": 3550,
+    "mean_day": -33.38,
+    "t": -7.55,
+    "per_trade": -11.93,
+    "vs_A_day": 13.28,
+    "vs_A_t": 3.78
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 759,
+    "mean_day": -39.61,
+    "t": -4.79,
+    "per_trade": -16.54,
+    "vs_A_day": 16.78,
+    "vs_A_t": 2.47
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 2791,
+    "mean_day": -31.3,
+    "t": -6.01,
+    "per_trade": -10.68,
+    "vs_A_day": 12.12,
+    "vs_A_t": 2.95
+   }
+  },
+  "by_symbol": {
+   "qqq": {
+    "sessions": 1269,
+    "trades": 1876,
+    "per_trade": -8.54
+   },
+   "iwm": {
+    "sessions": 1089,
+    "trades": 1676,
+    "per_trade": -11.5
+   }
+  }
+ },
+ "A+MB": {
+  "mid1": {
+   "all": {
+    "sessions": 1269,
+    "trades": 1528,
+    "mean_day": -13.95,
+    "t": -5.25,
+    "per_trade": -11.59,
+    "vs_A_day": 25.32,
+    "vs_A_t": 4.81
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 365,
+    "mean_day": -9.57,
+    "t": -1.85,
+    "per_trade": -8.31,
+    "vs_A_day": 29.98,
+    "vs_A_t": 3.15
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 1163,
+    "mean_day": -15.41,
+    "t": -4.98,
+    "per_trade": -12.61,
+    "vs_A_day": 23.77,
+    "vs_A_t": 3.79
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 1269,
+    "trades": 1527,
+    "mean_day": -16.56,
+    "t": -6.23,
+    "per_trade": -13.76,
+    "vs_A_day": 30.11,
+    "vs_A_t": 5.73
+   },
+   "before_2023": {
+    "sessions": 317,
+    "trades": 364,
+    "mean_day": -16.12,
+    "t": -3.11,
+    "per_trade": -14.04,
+    "vs_A_day": 40.26,
+    "vs_A_t": 4.27
+   },
+   "from_2023": {
+    "sessions": 952,
+    "trades": 1163,
+    "mean_day": -16.7,
+    "t": -5.39,
+    "per_trade": -13.67,
+    "vs_A_day": 26.73,
+    "vs_A_t": 4.27
+   }
+  },
+  "by_symbol": {
+   "qqq": {
+    "sessions": 1269,
+    "trades": 812,
+    "per_trade": -12.75
+   },
+   "iwm": {
+    "sessions": 1089,
+    "trades": 716,
+    "per_trade": -10.27
+   }
+  }
+ }
+}
