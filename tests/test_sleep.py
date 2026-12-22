@@ -52,6 +52,20 @@ def test_no_quote_after_waking_still_halts_ten_seconds_later():
     assert e.risk.st.halted and t0 + 909 <= end <= t0 + 911
 
 
+def test_a_quote_from_after_the_wake_gets_no_credit_for_the_sleep():               # Codex review of PR #78
+    for fresh in (True, False):                  # a fill that lands on waking, or an open position quoted on waking
+        e = engine()
+        t0 = e.feed.t
+        if not fresh:
+            open_pos(e)
+        seconds(e, t0, t0 + 2)
+        pos = open_pos(e) if fresh else e.open[0][0]
+        pos.last_quote_ts = t0 + 899             # before the first watchdog check after the sleep
+        e._watchdog(t0 + 900)
+        end = seconds(e, t0 + 900, t0 + 930)
+        assert e.risk.st.halted and end == t0 + 910
+
+
 def test_a_position_opened_after_a_quiet_hour_is_not_mistaken_for_a_sleep():
     e = engine()
     t0 = e.feed.t

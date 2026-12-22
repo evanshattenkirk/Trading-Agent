@@ -49,8 +49,9 @@ class ThrottleCredit:
     def tick(self, now: float, budget, positions) -> None:
         prev, self.last = self.last, now
         if prev is not None and now - prev >= SLEEP_GAP_SEC:
-            for p in positions:         # a quote that came after the last sample was seen before the sleep, not after it
-                self.age(p, prev)
+            for p in positions:         # quoted after the last sample but before the sleep: credited too. A quote (or
+                if p.last_quote_ts < (prev + now) / 2:       # a fill) from just after waking starts its clock there.
+                    self.age(p, prev)
             self.held += now - prev
         elif budget is not None and prev is not None and budget.holding():
             self.held += min(max(now - prev, 0.0), 2.0)
