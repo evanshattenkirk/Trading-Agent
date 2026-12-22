@@ -39,6 +39,7 @@ log = logging.getLogger("agentdesk.f_data")
 CONSTITUENTS_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 SYMBOL_DIRS = ("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
                "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt")
+SIP_LAG_MIN = 16             # the free plan refuses SIP bars newer than 15 minutes
 ALPACA_BARS = "https://data.alpaca.markets/v2/stocks/bars"
 NOT_COMMON = ("warrant", " right", " rights", " unit", " units", "preferred", " notes", "debenture", "depositary share representing")
 
@@ -71,7 +72,8 @@ def parse_symbol_dir(text: str) -> set[str]:
 
 async def alpaca_bars(symbols: list[str], timeframe: str, start: str, end: str, feed: str = "sip",
                       http=None, per_call: int = 200) -> dict[str, list[dict]]:
-    """Alpaca multi-symbol bars, raw {symbol: [{t, o, h, l, c, v}]}. Paged; a 429 or 5xx backs off and retries.
+    """Alpaca multi-symbol bars, raw {symbol: [{t, o, h, l, c, v}]}. Paged; a 429, a 5xx, a timeout or a dropped
+    connection backs off and retries (6 tries a page).
     `http` is an httpx.AsyncClient-like object (tests pass a fake)."""
     import httpx
     from .alpaca import _headers
@@ -87,14 +89,18 @@ async def alpaca_bars(symbols: list[str], timeframe: str, start: str, end: str, 
                 if token:
                     params["page_token"] = token
                 for i in range(6):
-                    r = await c.get(ALPACA_BARS, params=params)
-                    if r.status_code == 429 or r.status_code >= 500:
-                        await asyncio.sleep(min(2 ** i, 20))
-                        continue
-                    r.raise_for_status()
-                    break
+                    try:
+                        r = await c.get(ALPACA_BARS, params=params)
+                    except httpx.TransportError as ex:     # its text is often empty: keep the type
+                        why = f"{type(ex).__name__}: {ex}".rstrip(": ")
+                    else:
+                        if r.status_code != 429 and r.status_code < 500:
+                            r.raise_for_status()
+                            break
+                        why = f"HTTP {r.status_code}"
+                    await asyncio.sleep(min(2 ** i, 20))
                 else:
-                    raise RuntimeError(f"Alpaca bars kept failing ({r.status_code})")
+                    raise RuntimeError(f"Alpaca bars kept failing ({why})")
                 j = r.json()
                 for sym, bs in (j.get("bars") or {}).items():
                     out.setdefault(sym, []).extend(bs)
@@ -349,6 +355,28 @@ class RobinhoodEquityData:
             if rows:
                 out[s] = rows
         return out
+
+    async def day_volumes(self, symbols: list[str], day: date, end: int) -> tuple[dict[str, tuple[float, float]], int]:
+        """{symbol: (regular-hours volume so far, 20-day average daily volume)} and the minute it runs to, both from
+        Alpaca's consolidated bars (F2's put scan; Robinhood's minute bars carry only 25-48% of what its daily bars
+        do). On the free plan the last 16 minutes are missing, so the ratio reads slightly low. A name without both is
+        left out; a failed read raises."""
+        end = end if self.sip else end - SIP_LAG_MIN
+        d0 = datetime.combine(day, datetime.min.time())
+        try:
+            mins = await alpaca_bars(symbols, "1Min", _utc(day, 570), _utc(day, end), feed="sip")
+            days = await alpaca_bars(symbols, "1Day", (d0 - timedelta(days=50)).strftime("%Y-%m-%dT00:00:00Z"),
+                                     (d0 - timedelta(days=1)).strftime("%Y-%m-%dT23:59:59Z"), feed="sip")
+        except SystemExit as ex:                # no Alpaca keys
+            raise RuntimeError(str(ex)) from ex
+        lo, hi = _utc(day, 570), _utc(day, end)
+        out = {}
+        for s in symbols:
+            prior = [b["v"] for b in days.get(s, []) if b["t"][:10] < str(day)][-20:]
+            today = [b["v"] for b in mins.get(s, []) if lo <= b["t"] < hi]
+            if len(prior) == 20 and today:
+                out[s] = (sum(today), sum(prior) / 20)
+        return out, end
 
     async def quotes(self, symbols: list[str]) -> dict[str, F.Q]:
         from ..brokers.robinhood import dict_items

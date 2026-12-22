@@ -191,6 +191,57 @@ def test_alpaca_bars_follows_pages_and_retries_a_throttle(monkeypatch):
     assert http.calls[-1]["page_token"] == "p2" and http.calls[0]["feed"] == "sip"
 
 
+def test_alpaca_bars_retries_a_timeout_and_names_it_when_it_gives_up(monkeypatch):   # full review 2026-12-22, finding 8
+    import httpx
+    import pytest
+
+    async def no_sleep(_):
+        return None
+    monkeypatch.setattr(FD.asyncio, "sleep", no_sleep)
+
+    class Flaky(FakeHTTP):
+        async def get(self, url, params=None):
+            r = await super().get(url, params)
+            if isinstance(r, Exception):
+                raise r
+            return r
+    page = FakeResp(200, {"bars": {"AAA": [{"t": "2026-09-28T04:00:00Z", "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 10}]}})
+    out = run(FD.alpaca_bars(["AAA"], "1Day", "s", "e", http=Flaky([httpx.ReadTimeout(""), page])))
+    assert len(out["AAA"]) == 1
+    with pytest.raises(RuntimeError, match="ReadTimeout"):
+        run(FD.alpaca_bars(["AAA"], "1Day", "s", "e", http=Flaky([httpx.ReadTimeout("")] * 9)))
+
+
+def test_day_volumes_use_consolidated_volume_on_both_sides(tmp_path, monkeypatch):    # full review, finding 3
+    asked = []
+
+    async def bars(symbols, timeframe, start, end, feed="sip", **k):
+        asked.append((timeframe, start, end, feed))
+        if timeframe == "1Day":
+            return {"AAA": [{"t": f"2026-09-{d:02d}T04:00:00Z", "v": 100} for d in range(1, 26)] +
+                           [{"t": "2026-09-28T04:00:00Z", "v": 9999}],
+                    "NEW": [{"t": "2026-09-25T04:00:00Z", "v": 5}]}
+        return {s: [{"t": t, "o": 1, "h": 1, "l": 1, "c": 1, "v": 60} for t in
+                    ("2026-09-28T13:29:00Z", "2026-09-28T13:30:00Z", "2026-09-28T19:23:00Z", "2026-09-28T19:24:00Z")]
+                for s in ("AAA", "NEW")}
+    monkeypatch.setattr(FD, "alpaca_bars", bars)
+    d = FD.RobinhoodEquityData(None, {"cache_dir": str(tmp_path)})
+    out, end = run(d.day_volumes(["AAA", "NEW"], date(2026, 9, 28), 940))
+    assert end == 924                                       # the free plan's SIP bars are 16 minutes late
+    assert out == {"AAA": (120, 100)}                       # 09:30 and 15:23; today's own daily bar isn't in the average
+    assert all(a[3] == "sip" for a in asked)
+    paid = FD.RobinhoodEquityData(None, {"cache_dir": str(tmp_path), "bars_source": "alpaca_sip"})
+    assert run(paid.day_volumes(["AAA"], date(2026, 9, 28), 940))[1] == 940
+
+
+def test_day_volumes_without_keys_raise_an_ordinary_error(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.delenv("ALPACA_API_KEY_ID", raising=False)
+    monkeypatch.delenv("ALPACA_API_SECRET_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="ALPACA_API_KEY_ID"):
+        run(FD.RobinhoodEquityData(None, {"cache_dir": str(tmp_path)}).day_volumes(["AAA"], date(2026, 9, 28), 940))
+
+
 def test_rvol_base_caches_by_source_so_volumes_never_mix(tmp_path):
     class Stub(FD.RobinhoodEquityData):
         async def minute_bars(self, symbols, day, start, end):

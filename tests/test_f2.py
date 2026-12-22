@@ -270,6 +270,159 @@ def test_put_spread_fades_a_high_volume_up_day_and_exits_next_day():
     assert h.book.closed[0].exit_reason == f"time exit {FRI} 15:40 ET"
 
 
+# ---------------------------------------------------------------- full review 2026-12-22, findings 3 and 5
+def logs(eng):
+    return [d["msg"] for d in eng.bus.of("log")]
+
+
+def test_the_put_scan_compares_volumes_from_one_source():
+    """Robinhood's minute bars carry 25-48% of a day's volume, its daily bars all of it: that mix never reached 1.8x
+    (ORCL 2026-12-15 read 1.2x, 3.0x on consolidated volume)."""
+    data = put_data()
+    for b in data.or_bars["AMD"] + data.bars["AMD"]:
+        b["v"] *= 0.4                                        # what Robinhood's minute bars show
+
+    async def sip(symbols, day, end):
+        return {"AMD": (3_900_000, 2_000_000), "MSFT": (600_000, 2_000_000)}, 924
+    data.day_volumes = sip
+    h, eng, ch, f1 = make(data=data)
+    chain(ch, "AMD")
+    tick(h, ch, et(THU, 15, 40, 5))
+    [p] = h.book.open
+    assert p.meta["symbol"] == "AMD"
+    [line] = [m for m in logs(eng) if m.startswith("book F2 put scan:")]
+    assert "AMD +3.3% 1.9x vol" in line or "AMD +3.3% 2.0x vol" in line
+    assert "2 of 34 names" in line and "15:24 ET" in line
+
+
+def test_the_put_scan_logs_every_names_ratio(caplog):
+    import logging
+    h, eng, ch, f1 = make(data=put_data())
+    with caplog.at_level(logging.INFO, "agentdesk.book_f2"):
+        tick(h, ch, et(THU, 15, 40, 5))
+    assert "MSFT +4.0% 0.30x" in caplog.text and "AMD +3.3% 1.95x" in caplog.text
+
+
+def test_a_name_without_a_volume_is_dropped_not_guessed():
+    data = put_data()
+    data.no_volume = {"AMD"}
+    h, eng, ch, f1 = make(data=data)
+    chain(ch, "AMD")
+    tick(h, ch, et(THU, 15, 40, 5))
+    assert not h.book.open and any("1 of 34 names" in m for m in logs(eng))
+
+
+def test_a_failed_put_scan_is_retried_inside_its_window():
+    data = put_data()
+    data.fail_volumes = True
+    h, eng, ch, f1 = make(data=data)
+    chain(ch, "AMD")
+
+    def go(t):
+        ch.now = eng.feed.t = t
+        asyncio.run(h.run(h.on_second(t), True))
+    for s in (5, 6, 7, 8):
+        go(et(THU, 15, 40, s))
+    assert not h.book.open and not h.p_done and h.book.errors == 0 and data.calls.count("day_volumes") == 1
+    data.fail_volumes = False
+    go(et(THU, 15, 41, 10))
+    assert h.book.open and h.p_done
+    assert len([m for m in logs(eng) if "put scan failed" in m]) == 1
+
+
+def test_a_put_scan_that_never_worked_is_reported_when_its_window_closes():
+    data = put_data()
+    data.fail_volumes = True
+    h, eng, ch, f1 = make(data=data)
+    tick(h, ch, et(THU, 15, 40, 5))
+    tick(h, ch, et(THU, 15, 50))
+    tick(h, ch, et(THU, 15, 50, 1))
+    assert h.p_done and len([m for m in logs(eng) if "no put scan today" in m]) == 1
+
+
+def test_one_names_error_leaves_the_other_put_picks_and_is_retried():
+    data = put_data()
+    data.add("MSFT", o=97.5, c=98.0, or_high=98.1, or_low=97.4, vol5=3_000_000, hist_vol=1000, atr=2.0, px=96.5)
+    data.bars["MSFT"] = []
+    data.add_bar("MSFT", 939, 100.1, 100.5, 100.0, 100.4, 900_000)        # now both qualify; MSFT (+4%) goes first
+    h, eng, ch, f1 = make(data=data)
+    chain(ch, "AMD")
+    chain(ch, "MSFT")
+    real, broken = ch.expirations, {"MSFT"}
+
+    async def expirations(sym):
+        if sym in broken:
+            raise RuntimeError("chain read failed")
+        return await real(sym)
+    ch.expirations = expirations
+
+    def go(t):
+        ch.now = eng.feed.t = t
+        asyncio.run(h.run(h.on_second(t), True))
+    go(et(THU, 15, 40, 5))
+    assert [p.meta["symbol"] for p in h.book.open] == ["AMD"]
+    assert not h.book.halted and h.book.errors == 0
+    [row] = [d for d in h.j.decisions(str(THU)) if d["symbol"] == "MSFT"]
+    assert row["outcome"] == "error" and "chain read failed" in row["reason"]
+    go(et(THU, 15, 40, 20))                                   # still failing, not yet due again
+    broken.clear()
+    go(et(THU, 15, 41, 0))
+    assert {p.meta["symbol"] for p in h.book.open} == {"AMD", "MSFT"}
+    assert len([d for d in h.j.decisions(str(THU)) if d["symbol"] == "MSFT"]) == 2     # the error, then the entry
+
+
+def test_a_failing_pick_stops_retrying_when_the_put_window_closes():
+    h, eng, ch, f1 = make(data=put_data())
+    chain(ch, "AMD")
+    ch.fail = {"expirations"}
+    tick(h, ch, et(THU, 15, 40, 5))
+    ch.fail = set()
+    tick(h, ch, et(THU, 15, 50, 1))
+    assert not h.book.open
+
+
+def test_a_breakout_whose_check_failed_stays_armed_and_is_retried():
+    h, eng, ch, f1 = make(rows=[_row("NVDA", 3.0), _row("AMD", 2.5)])
+    chain(ch, "AMD")
+    real, broken = ch.expirations, {"AMD"}
+
+    async def expirations(sym):
+        if sym in broken:
+            raise RuntimeError("chain read failed")
+        return await real(sym)
+    ch.expirations = expirations
+    tick(h, ch, et(THU, 9, 35, 10))
+    for t in (et(THU, 9, 36), et(THU, 9, 36, 3), et(THU, 9, 36, 6)):
+        for s in ("NVDA", "AMD"):
+            stock(f1, s, 100.6, t)
+        ch.now = eng.feed.t = t
+        asyncio.run(h.run(h.on_second(t), True))
+    assert [p.meta["symbol"] for p in h.book.open] == ["NVDA"] and set(h.armed) == {"AMD"}
+    assert h.book.errors == 0 and len([d for d in h.j.decisions(str(THU)) if d["outcome"] == "error"]) == 1
+    broken.clear()
+    t = et(THU, 9, 36, 40)
+    stock(f1, "AMD", 100.6, t)
+    tick(h, ch, t)
+    assert {p.meta["symbol"] for p in h.book.open} == {"NVDA", "AMD"} and not h.armed
+
+
+def test_an_error_once_the_order_is_out_is_never_retried():
+    h, eng, ch, f1 = make(rows=[_row("NVDA", 3.0)])
+    sent = []
+
+    async def broken(*a, **k):
+        sent.append(1)
+        raise RuntimeError("order path broke")
+    h.exec.work = broken
+    tick(h, ch, et(THU, 9, 35, 10))
+    for s in (0, 3, 40, 80):
+        t = et(THU, 9, 36) + s
+        stock(f1, "NVDA", 100.6, t)
+        ch.now = eng.feed.t = t
+        asyncio.run(h.run(h.on_second(t), True))
+    assert sent == [1] and not h.armed and any("order path broke" in m for m in logs(eng))
+
+
 def test_report_inside_the_hold_skips_and_a_missing_calendar_blocks():
     h, eng, ch, f1 = opened_call(cal=[{"symbol": "NVDA", "date": FRI, "timing": "pm"}])
     assert not h.book.open and "inside the hold" in h.j.decisions(str(THU))[-1]["reason"]

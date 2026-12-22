@@ -58,13 +58,16 @@ def call_signals(rows, universe: set, cfg: dict) -> list:
     return sorted(ok, key=lambda r: (-r.rvol5, r.symbol))[:int(cfg["max_armed_c"])]
 
 
-def day_stats(daily: list[dict], today_bars: list[dict]) -> dict | None:
+def day_stats(daily: list[dict], today_bars: list[dict], volumes: tuple[float, float] | None = None) -> dict | None:
     """Today's change vs the prior close and today's volume vs the 20-day average daily volume, from daily bars
-    through yesterday and today's 1-minute bars so far."""
+    through yesterday and today's 1-minute bars so far. The two volumes must come from one source: `volumes` = (so
+    far today, 20-day average) replaces the bars' own when daily and minute bars count different trades."""
     if len(daily) < 20 or not today_bars:
         return None
     prev, avg20 = daily[-1]["c"], sum(b["v"] for b in daily[-20:]) / 20
     last, vol = today_bars[-1]["c"], sum(b["v"] for b in today_bars)
+    if volumes is not None:
+        vol, avg20 = volumes
     if prev <= 0 or avg20 <= 0:
         return None
     return {"chg_pct": round((last / prev - 1) * 100, 3), "vol_ratio": round(vol / avg20, 3), "last": last,

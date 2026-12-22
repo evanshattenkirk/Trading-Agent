@@ -64,6 +64,7 @@ class FakeData:
         from datetime import timedelta
         self.day, self.sp, self.daily, self.or_bars, self.hist, self.bars, self.qs = day, set(), {}, {}, {}, {}, {}
         self.fail_quotes, self.calls = False, []
+        self.fail_volumes, self.no_volume = False, set()
         ds, d = [], day
         while len(ds) < 30:
             d -= timedelta(days=1)
@@ -106,6 +107,15 @@ class FakeData:
         self.calls.append("minute_bars")
         src = {s: self.or_bars.get(s, []) + self.bars.get(s, []) for s in symbols}
         return {s: [b for b in bs if start <= b["t"] < end] for s, bs in src.items() if bs}
+
+    async def day_volumes(self, symbols, day, end):
+        """(volume so far, 20-day average) per name from one source, and the minute it runs to."""
+        self.calls.append("day_volumes")
+        if self.fail_volumes:
+            raise RuntimeError("SIP volumes down (test)")
+        bars = await self.minute_bars(symbols, day, 570, end)
+        return {s: (sum(b["v"] for b in bs), sum(b["v"] for b in self.daily[s][-20:]) / 20)
+                for s, bs in bars.items() if s in self.daily and s not in self.no_volume}, end
 
     async def quotes(self, symbols):
         self.calls.append("quotes")
