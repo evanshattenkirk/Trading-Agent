@@ -167,6 +167,13 @@ def test_a_lock_file_installs_with_uv_pip_sync(box):
     assert "pip install" not in log
 
 
+def test_the_release_runs_the_research_tests_too():
+    """The Mac jobs run research code (the SIP replay, the KPI recorder), so its tests gate a deploy as CI's do."""
+    lib = (ROOT / "tools" / "deploy_lib.sh").read_text()
+    body = lib[lib.index("run_tests() {"):]
+    assert "-p no:cacheprovider tests research/tests)" in body[:body.index("\n}")]
+
+
 def test_failing_tests_leave_the_live_release_untouched(box):
     assert install(box).returncode == 0
     live = (box["app"] / "current").resolve()

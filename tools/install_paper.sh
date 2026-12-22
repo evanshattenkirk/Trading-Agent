@@ -98,7 +98,13 @@ else
   echo "Loaded $QUANT: Fridays 16:00 system time (keep the Mac on Central), SIP replay + weekly Quant report into"
   echo "  ~/.agentdesk/reports/quant-<Friday>.md, tools/prune.sh on the first Friday of a month."
 fi
-# Phone alerts. It only reads the Manager panel, so it loads even while an engine runs. Each install resets the
+# KPI binary quotes (KX1 / KP1 Stage 2). Read-only public quotes, so it loads even while an engine runs.
+load_job "$KPI" "$KPI_PLIST"   # KPI
+echo "Loaded $KPI: Cboe KPI binary + Kalshi quotes at :30 08:30-14:30 and 14:50 CT"
+echo "  into ~/.agentdesk/kpi/quotes.db; log ~/.agentdesk/kpi/kpi.log. One-off check:"
+echo "  cd ~/.agentdesk/paper-app/src && ../.venv/bin/python research/kx1_quotes.py --check"
+# Phone alerts. It only reads the Manager panel, so it loads even while an engine runs, and
+# last, because its first run judges every other job. Each install resets the
 # "hello" so the job's first run texts "AgentDesk alerts are on": that run is also when macOS asks, once, whether
 # osascript may control Messages.
 "$APP/.venv/bin/python" - "$HOME/.agentdesk/alerts/state.json" <<'PY' || echo "WARNING: could not reset the alerts hello (the watch job still loads)."
@@ -120,8 +126,3 @@ echo "  If macOS asks whether python3 (or osascript) may control Messages, click
 echo "  'AgentDesk alerts are on'. To send it again by hand: cd ~/.agentdesk/paper-app/src && ../.venv/bin/python -m agentdesk alerts --test"
 grep -q '^ALERT_IMESSAGE_TO=.' "$APP/src/.env" 2>/dev/null \
   || echo "WARNING: no ALERT_IMESSAGE_TO in .env, so alerts are Mac banners only. Add it to ~/Trading-Agent/.env and install again."
-# KPI binary quotes (KX1 / KP1 Stage 2). Read-only public quotes, so it loads even while an engine runs.
-load_job "$KPI" "$KPI_PLIST"   # KPI
-echo "Loaded $KPI: Cboe KPI binary + Kalshi quotes at :30 08:30-14:30 and 14:50 (system time; keep the Mac on Central)"
-echo "  into ~/.agentdesk/kpi/quotes.db; log ~/.agentdesk/kpi/kpi.log. One-off check:"
-echo "  cd ~/.agentdesk/paper-app/src && ../.venv/bin/python research/kx1_quotes.py --check"

@@ -83,8 +83,8 @@ build_venv() {   # its own venv per release; requirements.lock (pinned) when the
 }
 
 run_tests() {
-  echo "Testing the new release in $REL/src (about 3 minutes)..."
-  (cd "$REL/src" && "$REL/.venv/bin/python" -m pytest -q -p no:cacheprovider tests) || die "Tests failed."
+  echo "Testing the new release in $REL/src (about 4 minutes)..."
+  (cd "$REL/src" && "$REL/.venv/bin/python" -m pytest -q -p no:cacheprovider tests research/tests) || die "Tests failed."
 }
 
 write_deployed() {

@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Template: tools/install_paper.sh fills in __APP__ and __HOME__ and loads it as a per-user LaunchAgent.
      KX1 / KP1 Stage 2 quote recorder (research/kx1_prereg.md): Cboe KPI binary delayed quotes and the paired Kalshi
-     markets, read-only, into ~/.agentdesk/kpi. Fires at :30 from 08:30 to 14:30 and at 14:50 in the Mac's SYSTEM
-     time zone (keep the Mac on Central); research/kx1_quotes.py picks its slot from the Central time and does
+     markets, read-only, into ~/.agentdesk/kpi. Fires every hour at :30 and :50, so the Mac's system time zone doesn't
+     matter; research/kx1_quotes.py picks its slot (:30 from 08:30 to 14:30, and 14:50) from the Central time and does
      nothing outside its windows or on weekends. No broker, no orders. -->
 <plist version="1.0">
 <dict>
@@ -22,14 +22,8 @@
   </dict>
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Minute</key><integer>50</integer></dict>
   </array>
   <key>RunAtLoad</key><false/>
   <key>ProcessType</key><string>Background</string>

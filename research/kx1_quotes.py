@@ -1,7 +1,7 @@
 """KX1 / KP1 Stage 2 quote recorder: Cboe KPI binary delayed quotes and the paired Kalshi markets (read-only).
 
-Pre-registration: research/kx1_prereg.md (section 3). Run by launchd com.agentdesk.kpi on the Mac at :30 every hour
-from 08:30 to 14:30 CT and at 14:50 CT; Cboe refuses cloud servers. Each run picks its slot from the Central time:
+Pre-registration: research/kx1_prereg.md (section 3). Run by launchd com.agentdesk.kpi on the Mac every hour at
+:30 and :50, whatever its time zone; Cboe refuses cloud servers. Each run picks its slot from the Central time:
 
 - full (14:25-14:39 and 14:45-14:59 CT): all 109 Cboe roots in kpi_roots.json and every Kalshi event in
   kx1_pairs.json;
@@ -264,7 +264,7 @@ def main(argv=None) -> int:
     rec = Recorder(Path(a.out).expanduser())
     slot = slot_for(rec.now().astimezone(CT)) if a.slot == "auto" else a.slot
     if slot is None:
-        rec.log("outside the recording windows; nothing to do")
+        print("outside the recording windows; nothing to do")     # most fires: not worth a line in kpi.log
         return 0
     return rec.run(slot)
 

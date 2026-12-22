@@ -36,3 +36,10 @@ def test_the_hello_reset_can_never_abort_the_install():
     line = next(x for x in s.splitlines() if "state.json" in x and "<<'PY'" in x)
     assert "|| echo" in line                     # under set -e, a failure here must not stop the watch job loading
     assert "with open(" in s[s.index(line):s.index("load_job \"$WATCH\"")]
+
+
+def test_the_watch_job_loads_last():
+    """Its first run judges every job: loaded before kpi it texted "kpi not loaded" at each install (review 2026-12-22)."""
+    s = (TOOLS / "install_paper.sh").read_text()
+    loads = re.findall(r'load_job "\$(\w+)"', s)
+    assert loads[-1] == "WATCH" and set(loads) == {"LABEL", "REVIEW", "QUANT", "KPI", "WATCH"}
