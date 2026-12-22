@@ -238,6 +238,7 @@ ORDER_TOOLS = ("place_option_order", "cancel_option_order", "get_option_orders")
 CONNECT_TIMEOUT_S = 60.0          # covers a token refresh
 SIGN_IN_WAIT_S = _Callback.WAIT_S + 30.0     # once a browser sign-in started: the callback's wait plus margin
 SIGN_IN_MSG = "Robinhood needs a sign-in: open the URL printed above (or in the log)"
+QUOTE_TOOLS = ("get_option_quotes", "get_equity_quotes", "get_equity_price_book")     # short timeout (quote_timeout_sec)
 TIMEOUTS_BEFORE_RECONNECT = 2
 REFRESH_AHEAD_S = 86400.0         # refresh a saved token with under a day left, so the 08:10 CT start renews it
 # What Evan runs to sign in again (Mac paths; HANDOFF section 8). The engine's token, then the recorder's.
@@ -359,27 +360,36 @@ class CallBudget:
         self._prune(self.clock())
         return len(self.recent)
 
-    async def acquire(self, urgent: bool = False) -> None:
-        while not urgent:
-            now = self.clock()
-            self._prune(now)
-            wait = self.paused_until - now
-            if len(self.recent) >= self.per_min:
-                wait = max(wait, self.recent[0] + 60.0 - now)
-            last_s = [t for t in self.recent[-self.per_s:] if t > now - 1.0] if self.per_s else []
-            if self.per_s and len(last_s) >= self.per_s:
-                wait = max(wait, last_s[0] + 1.0 - now)
-            if wait <= 0:
-                break
-            await self.sleep(wait + 0.001)
+    def wait_s(self) -> float:
+        """Seconds until a call may go out (0: now)."""
         now = self.clock()
-        self.recent.append(now)
+        self._prune(now)
+        wait = self.paused_until - now
+        if len(self.recent) >= self.per_min:
+            wait = max(wait, self.recent[0] + 60.0 - now)
+        last_s = [t for t in self.recent[-self.per_s:] if t > now - 1.0] if self.per_s else []
+        if self.per_s and len(last_s) >= self.per_s:
+            wait = max(wait, last_s[0] + 1.0 - now)
+        return max(wait, 0.0)
+
+    async def wait(self) -> None:
+        while (w := self.wait_s()) > 0:
+            await self.sleep(w + 0.001)
+
+    def note(self) -> None:
+        """Counts a call that is going out now."""
+        self.recent.append(self.clock())
         m = int(time.time() // 60)
         if m != self._minute:
             if self._minute is not None:
                 log.info("Robinhood: %d calls in the last minute (budget %d)", self._count, self.per_min)
             self._minute, self._count = m, 0
         self._count += 1
+
+    async def acquire(self, urgent: bool = False) -> None:
+        if not urgent:
+            await self.wait()
+        self.note()
 
     def throttled(self) -> float:
         """Robinhood said RATE_LIMITED: pause every call. Returns the pause in seconds."""
@@ -416,11 +426,14 @@ class RobinhoodMCP:
         self.tools: dict[str, dict] = {}
         self.account: str | None = str(self.cfg["account_number"]) if self.cfg.get("account_number") else None
         self.account_info: dict = {}
-        self._lock = asyncio.Lock()
+        self._lock = asyncio.Lock()         # one read at a time; orders don't take it, so they never wait for a read
+        self._conn_lock = asyncio.Lock()    # one (re)connect at a time
+        self._orders = 0                    # order calls in flight: no reconnect closes the session under them
         self._started = False
         self.chain_symbol = cfg.get("symbol", "SPY")
         self.budget = CallBudget.from_cfg(self.cfg)     # None: no pacing here (the recorder paces itself)
         self.call_timeout = float(self.cfg.get("call_timeout_sec", 20))
+        self.quote_timeout = float(self.cfg.get("quote_timeout_sec", 4))    # quotes: well under the 10 s watchdog
         self._connect = None                # (transport factory, session class), kept so a dropped session reconnects
         self._owner = None
         self._closing = asyncio.Event()
@@ -461,12 +474,11 @@ class RobinhoodMCP:
         async with self._start_lock:
             if self._connect is None:
                 self._connect = self._transport()
-                async with self._lock:
+                async with self._conn_lock:
                     await self._open()
                 log.info("Robinhood MCP connected: %d tools", len(self.tools))
             elif self._session_down():
-                async with self._lock:
-                    await self._ensure_session()
+                await self._ensure_session()
             if not self._accounts_loaded:
                 await self._load_accounts()
                 self._accounts_loaded = True
@@ -649,7 +661,11 @@ class RobinhoodMCP:
 
     async def _ensure_session(self) -> None:
         """Reconnects when the session ended or looks dead (a connection error, or TIMEOUTS_BEFORE_RECONNECT calls
-        in a row timed out). Runs under the call lock, so only one reconnect happens at a time."""
+        in a row timed out). One reconnect at a time, and never under an order that is still in flight."""
+        async with self._conn_lock:
+            await self._reconnect_if_down()
+
+    async def _reconnect_if_down(self) -> None:
         if self._closed:
             raise RuntimeError("Robinhood MCP is closed")
         self._check_signed_out()
@@ -659,6 +675,8 @@ class RobinhoodMCP:
         if time.monotonic() - self._last_connect < self.RECONNECT_GAP_S:
             raise ConnectionError("Robinhood MCP session dropped; reconnecting shortly")
         if owner is not None and not owner.done():
+            if self._orders:
+                raise ConnectionError("Robinhood MCP session looks dead; reconnecting once the order in flight ends")
             self._closing.set()
             await asyncio.wait({owner}, timeout=2.0)
             if not owner.done():
@@ -767,34 +785,32 @@ class RobinhoodMCP:
         if tool not in self.tools:
             raise SchemaError(f"tool {tool} not offered by the server (have: {sorted(self.tools)})")
         args = fit_args(tool, self.tools[tool], args)
-        async with self._lock:
-            try:
-                res = await self._send(tool, args)
-            except Exception as ex:
-                if self._closed:                    # close() began while this call was in flight: no retry
-                    raise RuntimeError(f"{tool}: Robinhood MCP is closed") from None
-                if isinstance(ex, SignInRequired):
-                    raise
-                if self._is_refused():              # the sign-in was refused under this call
-                    self._tell()
-                    raise SignInRequired(self.sign_in_msg) from ex
-                if is_rate_limited(ex):
-                    self._throttled()
-                    raise RateLimited(f"{tool} error: {ex}") from ex
-                if tool.startswith(("get_", "review_")):          # read-only: one retry on a transient failure
-                    await asyncio.sleep(0.3)
-                    res = await self._send(tool, args)
-                else:
-                    raise
-            if getattr(res, "isError", False) and tool.startswith(("get_", "review_")) and "500" in _text(res) \
-                    and not is_rate_limited(_text(res)):
-                await asyncio.sleep(0.3)
-                res = await self._send(tool, args)
-            if getattr(res, "isError", False) and is_rate_limited(_text(res)):
+        read = tool.startswith(("get_", "review_"))          # read-only: one retry on a transient failure
+        try:
+            res = await self._send(tool, args)
+        except Exception as ex:
+            if self._closed:                    # close() began while this call was in flight: no retry
+                raise RuntimeError(f"{tool}: Robinhood MCP is closed") from None
+            if isinstance(ex, SignInRequired):
+                raise
+            if self._is_refused():              # the sign-in was refused under this call
+                self._tell()
+                raise SignInRequired(self.sign_in_msg) from ex
+            if is_rate_limited(ex):
                 self._throttled()
-                raise RateLimited(f"{tool} error: {_text(res)[:400]}")
-            if self.budget is not None:
-                self.budget.ok()
+                raise RateLimited(f"{tool} error: {ex}") from ex
+            if not read or tool == "get_equity_price_book":      # observe-only Level 2 just waits for its next poll
+                raise
+            await asyncio.sleep(0.3)
+            res = await self._send(tool, args)
+        if getattr(res, "isError", False) and read and "500" in _text(res) and not is_rate_limited(_text(res)):
+            await asyncio.sleep(0.3)
+            res = await self._send(tool, args)
+        if getattr(res, "isError", False) and is_rate_limited(_text(res)):
+            self._throttled()
+            raise RateLimited(f"{tool} error: {_text(res)[:400]}")
+        if self.budget is not None:
+            self.budget.ok()
         if getattr(res, "isError", False):
             raise RuntimeError(f"{tool} error: {_text(res)[:400]}")
         data = getattr(res, "structuredContent", None)
@@ -806,20 +822,57 @@ class RobinhoodMCP:
                 return {"text": txt}
         return data.get("data", data) if isinstance(data, dict) else data
 
+    def timeout_for(self, tool: str) -> float:
+        return min(self.quote_timeout, self.call_timeout) if tool in QUOTE_TOOLS else self.call_timeout
+
     async def _send(self, tool: str, args: dict):
-        await self._ensure_session()
-        if self.budget is not None:
-            await self.budget.acquire(urgent=tool in ORDER_TOOLS)
+        """One request. Reads go one at a time and wait for the budget before they take their turn; an order call
+        waits for neither."""
+        if tool in ORDER_TOOLS:
+            if self.budget is not None:
+                self.budget.note()
+            await self._ensure_session()
+            self._orders += 1
+            try:
+                return await self._request(tool, args)
+            finally:
+                self._orders -= 1
+        while True:
+            if self.budget is not None:
+                await self.budget.wait()
+            async with self._lock:
+                if self.budget is not None and self.budget.wait_s() > 0:     # throttled while waiting for the turn
+                    continue
+                await self._ensure_session()
+                if self.budget is not None:
+                    self.budget.note()
+                return await self._request(tool, args)
+
+    async def _request(self, tool: str, args: dict):
+        """Sends the call and waits for the reply, the timeout, or the session's end, whichever is first: a dead
+        session never answers the calls it had in flight."""
+        limit, owner = self.timeout_for(tool), self._owner
+        call = asyncio.ensure_future(self.session.call_tool(tool, args))
         try:
-            res = await asyncio.wait_for(self.session.call_tool(tool, args), self.call_timeout)
-        except asyncio.TimeoutError:
-            self._timeouts += 1
-            self._dead = self._dead or self._timeouts >= TIMEOUTS_BEFORE_RECONNECT
-            raise TimeoutError(f"{tool} got no reply in {self.call_timeout:g}s") from None
-        except Exception as ex:
-            if is_dead_session(ex):
-                self._dead = True
-            raise
+            await asyncio.wait({call} | ({owner} if owner is not None else set()), timeout=limit,
+                               return_when=asyncio.FIRST_COMPLETED)
+            if not call.done():
+                if owner is not None and owner.done():
+                    self._dead = True
+                    raise ConnectionError(f"{tool}: the Robinhood MCP session ended before the reply")
+                self._timeouts += 1
+                self._dead = self._dead or self._timeouts >= TIMEOUTS_BEFORE_RECONNECT
+                raise TimeoutError(f"{tool} got no reply in {limit:g}s")
+            try:
+                res = call.result()
+            except Exception as ex:
+                if is_dead_session(ex):
+                    self._dead = True
+                raise
+        finally:
+            if not call.done():
+                call.add_done_callback(lambda t: t.cancelled() or t.exception())    # its late error is nobody's
+                call.cancel()
         self._timeouts = 0
         return res
 

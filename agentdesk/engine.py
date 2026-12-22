@@ -443,10 +443,19 @@ class Engine:
     # ------------------------------------------------------------------ safety watchdog
     def _trip(self, reason: str, now: float, stale=None, sticky: bool = True) -> None:
         """Stop trading and flatten. Used when the engine can no longer trust what it knows about its positions.
-        A stale quote (`stale`: that position) halts and flattens book A and the 0DTE SPY books B/C/D/G, plus the
-        book holding that position if it is another one (F1); E, F1 and F2 otherwise keep running (Evan approved D3,
-        2026-10-07). Every other cause (broker errors, a position mismatch, an ambiguous order) is account-wide."""
+        A stale SPY quote (`stale`: that position) halts and flattens book A and the 0DTE SPY books B/C/D/G; E, F1 and
+        F2 keep running (Evan approved D3, 2026-10-07). A stale quote on a stock F1 holds halts F1 only (Evan,
+        2026-12-22). Every other cause (broker errors, a position mismatch, an ambiguous order) is account-wide."""
         msg = f"SAFETY: {reason}"
+        own = self._own_book(stale) if stale is not None else None
+        if own is not None:
+            if own.halted:
+                return
+            own.halt(msg)
+            log.error("SAFETY HALT: %s", reason)
+            self.bus.emit("log", now, level="error", msg=f"SAFETY HALT: {reason}. Flattening book "
+                                                         f"{getattr(own, 'letter', '?')} (the other books keep running).")
+            return
         if stale is None:
             first = not self.risk.account_flatten()
             self.risk.halt(msg, flatten=True, sticky=sticky)
@@ -458,7 +467,7 @@ class Engine:
             first = not (self.risk.account_flatten()
                          or (st.halted and st.flatten_all and (st.halt_reason or "").startswith("SAFETY")))
             self.risk.halt(msg, flatten=True, scope="A")
-            books = self._stale_books(stale)
+            books = self._zero_dte_books()
             for book in books:
                 book.halt(msg)
             what = f"Flattening book {', '.join(['A'] + [getattr(b, 'letter', '?') for b in books])} (the other books keep running)"
@@ -476,13 +485,16 @@ class Engine:
         except Exception as ex:
             log.warning("cancel_all failed: %s", ex)
 
-    def _stale_books(self, pos) -> list:
-        """The books a stale quote on `pos` halts besides A: B/C/D/G, and the book holding `pos` if it is another."""
-        out = list(getattr(getattr(self.books, "bookhost", self.books), "books", None) or [])
-        for h in getattr(self.books, "extras", ()):           # F1 (E and F2 positions are watchdog-exempt)
+    def _zero_dte_books(self) -> list:
+        """The 0DTE SPY books (B/C/D/G) a stale SPY quote halts besides A."""
+        return list(getattr(getattr(self.books, "bookhost", self.books), "books", None) or [])
+
+    def _own_book(self, pos):
+        """The book of its own host (F1) that holds `pos`; None for A's and the 0DTE books' positions."""
+        for h in getattr(self.books, "extras", ()):           # E and F2 positions are watchdog-exempt
             if any(p is pos for p in h.positions()):
-                out.append(h.book)
-        return out
+                return h.book
+        return None
 
     def _watchdog(self, now: float) -> None:
         stale = self.wd["quote_stale_sec"]
@@ -493,14 +505,17 @@ class Engine:
             self._throttle = credit
             rh = getattr(self, "l2_rh", None) or getattr(getattr(self, "quotes", None), "rh", None)
             credit.tick(now, getattr(rh, "budget", None), held)
+        spy_tripped = False
         for pos in held:
+            if spy_tripped and self._own_book(pos) is None:
+                continue                        # A and every 0DTE book are halted already
             if getattr(pos, "_exiting", False) or getattr(pos, "exiting", False):
                 continue                        # a sell is in flight; its own order checks and timeouts guard it
             age = self._throttle.age(pos, now)
             if age > stale:
                 label = getattr(pos, "label", None) or pos.contract.label
                 self._trip(f"no fresh quote for {label} in {age:.0f}s, stop can't be checked", now, stale=pos)
-                break
+                spy_tripped = spy_tripped or self._own_book(pos) is None
         rs = self.wd["reconcile_sec"]
         if self.broker.live and rs and now - self._last_reconcile >= rs and not self._busy.locked() \
                 and not any(getattr(p, "_exiting", False) for p, _ in self.open):
