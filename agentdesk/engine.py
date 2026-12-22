@@ -30,11 +30,16 @@ RECORDER_HEARTBEAT = Path("~/.agentdesk/recorder/heartbeat").expanduser()   # re
 RECORDER_STALE_SEC = 120        # the standalone recorder writes every 10 s in market hours
 
 
+SLEEP_GAP_SEC = 15          # this long without the engine's one-second clock: the Mac was asleep, not a slow second
+REFILL_WAIT_SEC = 20        # after the first whole minute awake starts, before the missed bars are fetched (REST delay)
+
+
 class ThrottleCredit:
     """The stale-quote watchdog's clock (H2): seconds in which the Robinhood call budget held every call (a
     RATE_LIMITED pause, or this minute's budget used up) don't count toward a position's quote age, so back-to-back
     throttles (2+4+8 s) can't trip a safety halt, while an outage with no throttle still trips it after
-    quote_stale_sec. Sampled once a second by the watchdog."""
+    quote_stale_sec. Time the Mac was asleep (a gap of SLEEP_GAP_SEC between samples) doesn't count either: the
+    quote_stale_sec clock starts when it wakes. Sampled once a second by the watchdog."""
 
     def __init__(self):
         self.last: float | None = None
@@ -43,7 +48,11 @@ class ThrottleCredit:
 
     def tick(self, now: float, budget, positions) -> None:
         prev, self.last = self.last, now
-        if budget is not None and prev is not None and budget.holding():
+        if prev is not None and now - prev >= SLEEP_GAP_SEC:
+            for p in positions:         # a quote that came after the last sample was seen before the sleep, not after it
+                self.age(p, prev)
+            self.held += now - prev
+        elif budget is not None and prev is not None and budget.holding():
             self.held += min(max(now - prev, 0.0), 2.0)
         ids = {id(p) for p in positions}
         self.seen = {k: v for k, v in self.seen.items() if k in ids}
@@ -109,6 +118,10 @@ class Engine:
         self._mismatches = 0
         self.books = None           # BookHost for paper books B/C/D (books/host.py); None when none is enabled
         self.rh_signed_out: str | None = None      # Robinhood refused the saved sign-in (the line to act on)
+        self._second_at: float | None = None       # the last one-second tick, to notice the Mac slept
+        self._refill_from: float | None = None     # bars before this minute have a hole; book A waits for _refill
+        self._refill_next = 0.0
+        self._minute: list = [None, 0]             # the session minute in progress and the seconds the engine ran in it
         self._booted = False        # past the startup checks: a sign-out from here on halts at once
 
     # ------------------------------------------------------------------ lifecycle
@@ -159,8 +172,10 @@ class Engine:
 
     async def _warmup(self) -> None:
         now = self.feed.now()
-        hist = [b for b in await self.feed.history_1m(self.cfg["data"]["history_days"])
-                if b.t + 60 <= now]            # a REST bar for the minute still running is partial; live prints build it
+        self._load_history(await self.feed.history_1m(self.cfg["data"]["history_days"]), now)
+
+    def _load_history(self, hist: list[Bar], now: float, what: str = "Warm-up") -> None:
+        hist = [b for b in hist if b.t + 60 <= now]     # a REST bar for the running minute is partial; live prints build it
         agg = {tf: TimeBarBuilder(tf) for tf in ("5m", "15m")}
         today = session_date(now)
         last_day, dh, dl, dc = None, None, None, None
@@ -194,7 +209,7 @@ class Engine:
         gap = self._continue_today(hist, agg, today, now)
         self.day = today
         self.bus.emit("log", self.feed.now(), level="warn" if gap and gap > 120 else "info",
-                      msg=f"Warm-up: {len(hist)} 1m bars from {self.feed.name} ({n_today} from today); prior day H/L/C "
+                      msg=f"{what}: {len(hist)} 1m bars from {self.feed.name} ({n_today} from today); prior day H/L/C "
                           f"{dh and round(dh, 2)}/{dl and round(dl, 2)}/{dc and round(dc, 2)}"
                           + (f"; gap {gap:.0f} s between the history and now (prints in it are missing)"
                              if gap is not None else ""))
@@ -266,14 +281,110 @@ class Engine:
             self._last_tick_emit = wall
             self.bus.emit("tick", now, price=tr.px, vwap=self.vwap.value)
 
+    # ------------------------------------------------------------------ the Mac slept
+    def _woke(self, now: float) -> float:
+        """Seconds the engine was frozen before this tick (0 unless the Mac slept). A sleep that cut into market hours
+        leaves a hole in the bars: _refill closes it, and book A takes no entry until then."""
+        prev, self._second_at = self._second_at, now
+        if self.inline or prev is None or now - prev < SLEEP_GAP_SEC:
+            return 0.0
+        gap = now - prev
+        if is_rth(now):
+            self._refill_from = (now // 60 + 1) * 60
+            self._refill_next = self._refill_from + REFILL_WAIT_SEC
+            msg = (f"The Mac was asleep from {hm(prev)} to {hm(now)} CT ({gap / 60:.0f} min). Fetching the missed bars; "
+                   "book A takes no new entry until they're in.")
+            log.warning(msg)
+            self.bus.emit("log", now, level="warn", msg=msg)
+        return gap
+
+    async def _refill(self) -> None:
+        """The bars a sleep left out, from the feed's history as a restart would load them: MACD, RSI, levels, VWAP and
+        the chart are rebuilt, live prints since then carry on, and a cross that happened asleep is never traded. The
+        144t series has no history to fetch and keeps its state. A failed fetch is retried every minute."""
+        since = self._refill_from
+        try:
+            hist = await self.feed.history_1m(self.cfg["data"]["history_days"])
+            now = self.feed.now()
+            end = getattr(self.feed, "history_end", None) or now
+            if end < since:
+                raise RuntimeError(f"the history stops at {hm(end)} CT")
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:
+            now = self.feed.now()
+            self._refill_next = now + 60
+            log.warning("missed bars not fetched yet: %r", ex)
+            self.bus.emit("log", now, level="warn", msg=f"Missed bars not fetched yet ({ex}); trying again in a minute")
+            return
+        if self._refill_from != since:                  # slept again meanwhile: the next try covers both
+            return
+        hist = [b for b in hist if b.t + 60 <= now]
+        last = hist[-1].t if hist else 0.0              # whole live minutes the history doesn't have yet
+        hist = hist + [Bar("1m", x["t"], x["o"], x["h"], x["l"], x["c"], x["v"], 0, x["end"]) for x in self.bars["1m"]
+                       if x["t"] >= since and x["t"] > last]
+        old, live, late = self.sig, self.tb["1m"].cur, self.late_prints()
+        self.sig = SignalEngine(self.cfg["strategy"])
+        self.sig.tf[self.tick_tf] = old.tf[self.tick_tf]
+        self.sig.used_crosses = {k for k in old.used_crosses if k[0] == self.tick_tf}
+        self.tb = {tf: TimeBarBuilder(tf) for tf in self.tb}
+        for tf, b in self.tb.items():
+            b.late = late[tf]
+        self.levels, self.vwap, px = Levels(), VWAP(), self.price
+        for tf in self.tb:
+            self.bars[tf].clear()
+        self._load_history(hist, now, "Missed bars")
+        self.price = px or self.price
+        if live is not None and live.t >= since and live.t > last:
+            self._carry_on(live)
+        for tf in self.tb:
+            st = self.sig.tf[tf]
+            self.sig.used_crosses |= {(tf, "up", st.cross_up_id), (tf, "dn", st.cross_dn_id)}
+        self._refill_from = None
+        self.bus.resync()                               # every open tab redraws from a fresh snapshot
+        for tf in self.tb:                              # an exit cross the sleep hid still reaches the open position
+            was, is_ = old.tf[tf].last, self.sig.tf[tf].last
+            if was is not None and is_ is not None and was.bull and not is_.bull:
+                await self._crossed_down(tf, now)
+
+    def _carry_on(self, live: Bar) -> None:
+        """The minute in progress, built from live prints, goes on in the rebuilt 1m/5m/15m bars and the VWAP."""
+        for b in self.tb.values():
+            if b.cur is None:
+                b.cur = Bar(b.tf, b._start(live.t), live.o, live.h, live.l, live.c, 0.0, 0, live.end)
+            c = b.cur
+            c.h, c.l, c.c = max(c.h, live.h), min(c.l, live.l), live.c
+            c.v, c.n, c.end = c.v + live.v, c.n + live.n, live.end
+        self.vwap.add((live.h + live.l + live.c) / 3, live.v)
+
+    def _cover(self, now: float) -> None:
+        """Saves each session minute the engine ran for at least half of (journal.engine_minutes): what the weekly
+        report and the phone alerts use to tell a quiet day from one the Mac slept through."""
+        m = now // 60 * 60
+        if m != self._minute[0]:
+            done, secs = self._minute
+            self._minute = [m, 0]
+            if done is not None and secs >= 30 and is_rth(done):
+                try:
+                    self.journal.record_minute(str(session_date(done)), self.mode, done)
+                except Exception as ex:
+                    log.warning("could not save the engine's minute %s: %s", hm(done), ex)
+        self._minute[1] += 1
+
     async def _on_second(self, now: float) -> None:
+        slept = self._woke(now)
+        if not self.inline:
+            self._cover(now)
         d = session_date(now)
-        if self.day is not None and d != self.day and ct_time(now) < time(8, 30):
+        if self.day is not None and d != self.day and (slept or ct_time(now) < time(8, 30)):
             self._new_day(d, now)
         for tf in ("1m", "5m", "15m"):
             c = self.tb[tf].flush(now)
             if c:
                 await self._on_bar(c)
+        if self._refill_from is not None and now >= self._refill_next:
+            self._refill_next = now + 60
+            await self._run(self._refill(), "missed bars")
         self._log_late(now)
         if self.crew:
             await self.crew.on_clock(now)
@@ -500,11 +611,10 @@ class Engine:
         stale = self.wd["quote_stale_sec"]
         held = [p for p, _ in self.open] + [p for p in (self.books.positions() if self.books else [])
                                             if not getattr(p, "watchdog_exempt", False)]   # book E checks its own multi-day positions
-        if held:                                # time the Robinhood call budget held every call doesn't count (H2)
-            credit = getattr(self, "_throttle", None) or ThrottleCredit()
-            self._throttle = credit
-            rh = getattr(self, "l2_rh", None) or getattr(getattr(self, "quotes", None), "rh", None)
-            credit.tick(now, getattr(rh, "budget", None), held)
+        credit = getattr(self, "_throttle", None) or ThrottleCredit()     # throttled or asleep: that time doesn't count
+        self._throttle = credit
+        rh = getattr(self, "l2_rh", None) or getattr(getattr(self, "quotes", None), "rh", None)
+        credit.tick(now, getattr(rh, "budget", None), held)
         spy_tripped = False
         for pos in held:
             if spy_tripped and self._own_book(pos) is None:
@@ -555,15 +665,7 @@ class Engine:
         if cross:
             self.bus.emit("cross", cross.ts, tf=cross.tf, dir=cross.direction)
             if cross.direction == "down":
-                ripping = (self.sig.hist_rising("5m") and self.price is not None and self.vwap.value is not None
-                           and self.price > self.vwap.value and self.sig.tf["5m"].live()[0] is not None
-                           and self.sig.tf["5m"].live()[0].bull)
-                for pos, plan in list(self.open):
-                    intent = plan.on_cross_down(cross.tf, ripping)
-                    if intent:
-                        await self._run(self.exit(pos, plan, intent, cross.ts), "exit")
-                    elif ripping and pos.scales_done and cross.tf == plan.exit_tf:
-                        self.bus.emit("log", cross.ts, level="info", msg=f"{cross.tf} crossed back but tape is ripping: runner holds for 5m")
+                await self._crossed_down(cross.tf, cross.ts)
 
         if b.tf in self.cfg["strategy"]["trigger_timeframes"] and is_rth(b.end or b.t):
             now = b.end or b.t
@@ -572,12 +674,24 @@ class Engine:
                 ok, passed, failed = self.sig.check(now)
                 self.bus.emit("signal", now, snap=self.sig.snapshot(), ok=ok, passed=passed, failed=failed,
                               levels=self._levels_payload())
-            if self.sig.ready():
+            if self.sig.ready() and self._refill_from is None:
                 es = self.sig.evaluate(now, self.price or b.c)
                 if es:
                     await self._run(self.enter(es), "entry")
         if self.books and b.tf in ("1m", "5m"):
             await self.books.run(self.books.on_bar(b), self.inline)
+
+    async def _crossed_down(self, tf: str, ts: float) -> None:
+        """A bar series' MACD crossed below its signal: every open position's exit plan hears of it."""
+        ripping = (self.sig.hist_rising("5m") and self.price is not None and self.vwap.value is not None
+                   and self.price > self.vwap.value and self.sig.tf["5m"].live()[0] is not None
+                   and self.sig.tf["5m"].live()[0].bull)
+        for pos, plan in list(self.open):
+            intent = plan.on_cross_down(tf, ripping)
+            if intent:
+                await self._run(self.exit(pos, plan, intent, ts), "exit")
+            elif ripping and pos.scales_done and tf == plan.exit_tf:
+                self.bus.emit("log", ts, level="info", msg=f"{tf} crossed back but tape is ripping: runner holds for 5m")
 
     def _levels_payload(self) -> list:
         px = self.price or 0

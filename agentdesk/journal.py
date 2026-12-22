@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS iv_history (
 CREATE TABLE IF NOT EXISTS rh_calls (
   ts REAL, tool TEXT, ms REAL, ok INTEGER, kind TEXT, err TEXT, tag TEXT
 );
+CREATE TABLE IF NOT EXISTS engine_minutes (
+  session TEXT, mode TEXT, ts REAL, PRIMARY KEY (session, mode, ts)
+);
 CREATE INDEX IF NOT EXISTS option_quotes_expiry_ts ON option_quotes(expiry, ts);
 CREATE INDEX IF NOT EXISTS option_quotes_ts ON option_quotes(ts);
 CREATE INDEX IF NOT EXISTS rh_calls_tag_ts ON rh_calls(tag, ts);
@@ -121,6 +124,15 @@ class Journal:
         if "call" not in mids or "put" not in mids:
             return None
         return k, round(mids["call"] + mids["put"], 4)
+
+    def record_minute(self, session: str, mode: str, ts: float) -> None:
+        """A session minute the engine ran (a restart in the same minute writes it once)."""
+        self.db.execute("INSERT OR IGNORE INTO engine_minutes VALUES (?,?,?)", (session, mode, ts))
+        self.db.commit()
+
+    def engine_minutes(self, session: str) -> list[float]:
+        return [r[0] for r in self.db.execute("SELECT DISTINCT ts FROM engine_minutes WHERE session=? ORDER BY ts",
+                                              (session,)).fetchall()]
 
     def record_iv(self, rows: list[dict]) -> None:
         """Book E's end-of-day ATM IV rows; one per (day, symbol, kind), so a rerun replaces."""
