@@ -87,7 +87,27 @@
     };
   }
 
-  const api = { riskTotals, liveBlackouts, onChart, openLabel, bar144, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
+  // A book's P&L today (not book A's): closed plus open, less what positions held overnight had made by the last
+  // close. Realized P&L and the loss limits still count a trade's whole result on the day it closes.
+  function bookToday(k, books, combos) {
+    const b = (books || []).find((x) => x.book === k) || {};
+    return (b.day_pnl || 0) - (b.carried || 0) + combos.filter((p) => p.book === k)
+      .reduce((a, p) => a + (p.total_pnl ?? (p.unrealized || 0) - (p.fees || 0)) - (p.carried || 0), 0);
+  }
+
+  // At a new session day only E and F2 still hold something; their day starts from here.
+  const heldOvernight = (combos) => new Map([...combos].filter(([, p]) => p.book === 'E' || p.book === 'F2')
+    .map(([id, p]) => [id, { ...p, carried: p.total_pnl || 0 }]));
+
+  // A sticky halt lasts the day, restart or not; a startup check or a sign-in halt clears with a restart.
+  function haltNote(r) {
+    if (!r || !r.halted) return '';
+    const until = r.halt_sticky === false ? 'until a restart' : 'today';
+    return r.halt_scope === 'A' ? `Book A takes no new entries ${until}; the other books have their own halts.`
+      : `No book takes new entries ${until}.`;
+  }
+
+  const api = { bookToday, heldOvernight, haltNote, riskTotals, liveBlackouts, onChart, openLabel, bar144, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AgentPanel = api;
 })(this);

@@ -152,7 +152,7 @@ def test_a_stale_quote_halts_a_and_the_0dte_books_only():          # Evan approv
     assert not bookhost.positions()                       # B's fly is sold on the next tick
 
 
-def test_a_stale_f1_position_also_halts_f1_itself():
+def test_a_stale_f1_stock_halts_f1_only():          # Evan, 2026-12-22: it used to stop book A for the day as well
     e, fq, feed, bookhost, f1, e_host = engine_with_group()
     f1.pos = [type("P", (), {"label": "F1 NVDA", "last_quote_ts": ct_ts(8, 45), "watchdog_exempt": False})()]
     for p in bookhost.positions():
@@ -161,8 +161,22 @@ def test_a_stale_f1_position_also_halts_f1_itself():
     async def go():
         e._watchdog(ct_ts(8, 45) + 11)
     asyncio.run(go())
-    assert e.risk.st.halted and "F1 NVDA" in e.risk.st.halt_reason
-    assert f1.book.halted and not e_host.book.halted and not e.risk.account_flatten()
+    assert f1.book.halted and "F1 NVDA" in f1.book.halt_reason
+    assert not e.risk.st.halted and not e.risk.account_flatten()
+    assert not bookhost.books[0].halted and not e_host.book.halted
+
+
+def test_a_stale_f1_stock_does_not_hide_a_stale_book_a_quote():
+    from agentdesk.exits import ExitPlan
+    e, fq, feed, bookhost, f1, e_host = engine_with_group()
+    f1.pos = [type("P", (), {"label": "F1 NVDA", "last_quote_ts": ct_ts(8, 45), "watchdog_exempt": False})()]
+    pos = Position(C, "SWING", 1, 1.00, ct_ts(8, 45))
+    e.open.append((pos, ExitPlan(e.cfg["exits"], pos)))
+
+    async def go():
+        e._watchdog(ct_ts(8, 45) + 11)
+    asyncio.run(go())
+    assert f1.book.halted and e.risk.st.halted and "no fresh quote" in e.risk.st.halt_reason
 
 
 def test_other_safety_trips_stay_account_wide():

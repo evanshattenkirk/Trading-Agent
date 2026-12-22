@@ -30,7 +30,7 @@ This is the account where I take concentrated risk on purpose; retirement accoun
 - **Safety you can test.** A daily loss limit that counts open P&L at the bid, per-book halts, a stale-quote watchdog, day risk state that survives restarts, every position sold on Ctrl-C, dashboard controls behind a per-run token with Origin and Host checks, and a read-only Manager panel that shows sign-in deadlines, Robinhood call health, the recorder, halts and the Mac jobs in one place. Unattended runs never open a Robinhood sign-in page: an expired sign-in fails closed and names the command to run. `risk.py`, `lifecycle.py`, `server.py`, `health.py`
 - **Research that reports its failures.** Rules are pre-registered before any data is pulled, split in-sample and out-of-sample, and re-run at taker fills. All 17 tests across five research rounds have failed, and the write-ups say so. `research/`
 - **Cost-aware model use.** Prompt-cache breakpoints on every Claude call, about 3 web-search calls a day, and a per-desk tally of tokens and estimated cost.
-- **1,324 tests** (1,002 for the engine, 322 for the research scripts), including a real `run --mode sim` subprocess shut down by signal and full simulated days across every book. GitHub Actions runs them on every push and pull request. `tests/`
+- **1,592 tests** (1,132 for the engine, 460 for the research scripts), including a real `run --mode sim` subprocess shut down by signal and full simulated days across every book. GitHub Actions runs them on every push and pull request. `tests/`
 
 ## Strategy books
 

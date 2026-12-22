@@ -142,10 +142,30 @@ def test_vol_premarket_makes_one_web_call_for_vix1d_and_passes_robinhood_numbers
     reply = json.dumps({"headline": "VIX1D 14.1 vs VIX 16.0", "bias": "bullish", "confidence": 0.65,
                         "size_multiplier": 1.1, "vix1d_flag": False})
     e, c = online(monkeypatch, reply)
+    e.cfg["books"]["B_iron_fly"]["enabled"] = True
     b = run(c._brief("vol", "premarket", e.feed.now()))
     assert len(web_calls(c)) == 1
     assert "VIX 16.00" in user_text(c._client.messages.calls[0])
     assert b["vix1d_flag"] is False and b["size_multiplier"] == 1.1 and b["vix"] == 16.0 and b["em"] > 0
+
+
+def test_vol_searches_the_web_for_vix1d_only_while_book_b_runs(monkeypatch):      # review 2026-12-22
+    e, c = online(monkeypatch, json.dumps({"headline": "Calm tape", "size_multiplier": 0.8}))
+    assert not e.cfg["books"]["B_iron_fly"]["enabled"]
+    b = run(c._brief("vol", "premarket", e.feed.now()))
+    call = c._client.messages.calls[0]
+    assert web_calls(c) == [] and b["size_multiplier"] == 0.8                 # Vol still votes, from Robinhood's numbers
+    assert "VIX1D" not in call["system"][0]["text"] and "web search" not in call["system"][0]["text"]
+
+
+def test_the_desks_are_told_only_about_the_books_that_run(monkeypatch):           # review 2026-12-22
+    e, c = online(monkeypatch, '{"headline": "x"}')
+    run(c._llm("vol", e.feed.now()))
+    text = user_text(c._client.messages.calls[0])
+    assert "A long SPY 0DTE calls" in text and "F2 single-name" in text and "E pre-earnings" in text
+    assert "iron fly" not in text and "iron condor" not in text and "bull-put" not in text and "call calendar" not in text
+    assert "and calendars" not in text                                        # E2 is off too
+    assert "applies to books A." in text
 
 
 def test_vol_later_reads_are_deterministic_and_keep_the_premarket_vote_and_flag(monkeypatch):
@@ -280,8 +300,10 @@ def test_unlisted_desks_still_cut_book_a_and_info_only_desks_reach_nothing():
     assert c.cut_by("A") == ["risk"]
 
 
-def test_desk_prompts_describe_every_book_and_the_books_a_vote_reaches(monkeypatch):
+def test_desk_prompts_describe_every_running_book_and_the_books_a_vote_reaches(monkeypatch):
     e, c = online(monkeypatch, '{"headline": "Quiet day"}')
+    for k in ("B_iron_fly", "C_orb_bull_put"):
+        e.cfg["books"][k]["enabled"] = True
     run(c._llm("macro", e.feed.now()))
     text = user_text(c._client.messages.calls[0])
     assert "B iron fly" in text and "E pre-earnings" in text

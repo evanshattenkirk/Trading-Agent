@@ -191,3 +191,46 @@ def test_ivday_skips_holidays_and_half_days():                                 #
             await day.step(t)
     asyncio.run(go())
     assert snap.warmed == 0 and snap.shots == [] and logs == []
+
+
+def test_a_failed_earnings_calendar_is_read_again_and_every_name_recorded_with_it():     # review 2026-12-22
+    logs, snap, tries, cals = [], Snap(), [], []
+    real, config = [ev("AMD", date(2026, 10, 8))], [ev("XOM", FRI2)]
+
+    async def cal(today):
+        tries.append(today)
+        if len(tries) < 3:
+            raise RuntimeError("Robinhood 503")
+        return real
+    shot = snap.snapshot
+
+    async def snapshot(now, calendar, symbols=None):
+        cals.append(calendar)
+        return await shot(now, calendar, symbols)
+    snap.snapshot = snapshot
+    day = IVDay(snap, cal, dict(DEFAULTS), log_fn=logs.append, fallback=config)
+
+    async def go():
+        await day.step(at(14, 50))
+        assert not day.done                              # recorded with config's list for now, and tried again
+        await day.step(at(14, 50) + 30)
+        await day.step(at(14, 50) + 60)
+        await day.step(at(14, 50) + 90)
+    asyncio.run(go())
+    assert cals == [config, config, real] and [s for _, s in snap.shots] == [None, None, None]
+    assert day.done and logs == [{"iv_day": "2026-10-05", "rows": 3, "failed": []}]
+
+
+def test_a_calendar_that_never_reads_is_named_in_the_days_summary():
+    logs, snap = [], Snap()
+
+    async def cal(today):
+        raise RuntimeError("down")
+    day = IVDay(snap, cal, dict(DEFAULTS), log_fn=logs.append)
+
+    async def go():
+        await day.step(at(14, 50))
+        await day.step(at(15, 0))
+        await day.step(at(15, 1))
+    asyncio.run(go())
+    assert logs == [{"iv_day": "2026-10-05", "rows": 3, "failed": [], "calendar": "unavailable"}]

@@ -129,12 +129,14 @@ def phase(now: float, s: dict) -> str:
 class IVDay:
     """One weekday's IV pass. The recorder calls step(now) every few seconds: from list_from_ct it lists strikes once
     (list pacer), from quote_ct it records every name (quote pacer), retries failed names every retry_sec until
-    stop_ct, then logs the day's summary once. Holidays and half-days (skip_days) are skipped: their quotes are stale or
-    thin, and a stale row would repeat the next day's T in iv_history."""
+    stop_ct, then logs the day's summary once. While the earnings calendar can't be read, names are recorded with
+    `fallback` (config's list), and all of them again once it reads. Holidays and half-days (skip_days) are skipped:
+    their quotes are stale or thin, and a stale row would repeat the next day's T in iv_history."""
 
-    def __init__(self, snap, calendar_fn, s: dict, list_pacer=None, quote_pacer=None, log_fn=None, skip_days=()):
+    def __init__(self, snap, calendar_fn, s: dict, list_pacer=None, quote_pacer=None, log_fn=None, skip_days=(),
+                 fallback=()):
         self.snap, self.calendar_fn, self.s = snap, calendar_fn, s
-        self.skip_days = {str(d) for d in skip_days}
+        self.skip_days, self.fallback = {str(d) for d in skip_days}, list(fallback)
         self.list_pacer, self.quote_pacer = list_pacer, quote_pacer
         self.log_fn = log_fn or (lambda summary: None)
         self.day = None
@@ -143,10 +145,15 @@ class IVDay:
     def _reset(self, d) -> None:
         self.day, self.listed, self.left, self.done, self.rows = d, False, None, False, 0
         self._cal, self._last_try = None, -1e18
+        self._partial = None        # (rows, failed names) of the last pass made without the real calendar
 
     async def _calendar(self, today):
         if self._cal is None:
-            self._cal = await self.calendar_fn(today)
+            try:
+                self._cal = await self.calendar_fn(today)
+            except Exception as ex:
+                log.warning("iv: earnings calendar unavailable (%s); using config's until it reads", ex)
+                return self.fallback
         return self._cal
 
     async def step(self, now: float) -> str:
@@ -164,28 +171,34 @@ class IVDay:
             self._last_try = now
             self.snap.chains.pacer = self.quote_pacer
             n, failed = await self.snap.snapshot(now, await self._calendar(today), self.left)
+            if self._cal is None:               # no report dates yet: every name again with the real calendar
+                self._partial = (n, failed)
+                return ph
             self.rows += n
             self.left = failed
             if not failed:
                 self._finish(today)
-        elif ph == "closed" and self.left:
+        elif ph == "closed" and (self.left or self._partial is not None):
             self._finish(today)
         return ph
 
     def _finish(self, today) -> None:
         self.done = True
-        self.log_fn({"iv_day": str(today), "rows": self.rows, "failed": list(self.left or [])})
+        rows, left = (self.rows, self.left) if self._cal is not None else self._partial
+        self.log_fn({"iv_day": str(today), "rows": rows, "failed": list(left or []),
+                     **({} if self._cal is not None else {"calendar": "unavailable"})})
 
 
-async def recorder_calendar(rh, cfg, today: date) -> list[dict]:
-    """The 31-day earnings calendar (the Earnings desk's arguments); config's list if Robinhood fails."""
+async def read_calendar(rh, today: date) -> list[dict]:
+    """The 31-day earnings calendar (the Earnings desk's arguments)."""
     from .earnings import parse_calendar
-    try:
-        return parse_calendar(await rh.call("get_earnings_calendar", {
-            "start_date": str(today), "days": 31, "filter": "high_market_cap"}))
-    except Exception as ex:
-        log.warning("iv: earnings calendar unavailable (%s); using config", ex)
-        return parse_calendar(((cfg.get("crew") or {}).get("earnings") or {}).get("calendar") or [])
+    return parse_calendar(await rh.call("get_earnings_calendar", {
+        "start_date": str(today), "days": 31, "filter": "high_market_cap"}))
+
+
+def config_calendar(cfg) -> list[dict]:
+    from .earnings import parse_calendar
+    return parse_calendar(((cfg.get("crew") or {}).get("earnings") or {}).get("calendar") or [])
 
 
 async def run_once(cfg) -> str:
@@ -206,7 +219,11 @@ async def run_once(cfg) -> str:
                           holidays(cfg))
         now = time.time()
         today = session_date(now)
-        cal = await recorder_calendar(rh, cfg, today)
+        try:
+            cal = await read_calendar(rh, today)
+        except Exception as ex:
+            log.warning("iv: earnings calendar unavailable (%s); using config", ex)
+            cal = config_calendar(cfg)
         await snap.warm(today, cal)
         n, failed = await snap.snapshot(now, cal)
         return f"{n} iv_history rows for {today}; failed: {', '.join(failed) or 'none'}"

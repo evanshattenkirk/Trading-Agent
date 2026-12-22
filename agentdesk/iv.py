@@ -173,6 +173,8 @@ class RobinhoodChains:
             if ch is None:
                 ch = await self._list(symbol, expiry)
                 self._save(symbol, expiry, ch)
+            if not ch:                    # an empty reply isn't a chain: ask again next time, not tomorrow
+                return ch
             self._chains[key], self._chain_day[key] = ch, today
         return self._chains[key]
 

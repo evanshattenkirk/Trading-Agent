@@ -33,6 +33,10 @@ class Bus:
             return True
         return False
 
+    def resync(self) -> None:
+        """Every open tab gets a fresh snapshot instead of its queued events (the bars were rebuilt)."""
+        self.overflowed |= self.subs
+
     def emit(self, type_: str, ts: float, **data) -> None:
         msg = {"type": type_, "ts": round(ts, 3), **data}
         for q in list(self.subs):

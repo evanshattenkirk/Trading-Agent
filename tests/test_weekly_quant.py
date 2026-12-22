@@ -373,3 +373,72 @@ def test_sip_replay_shows_even_before_book_a_paper_trades(db, tmp_path):
     assert rep["books"]["A"]["cumulative"]["n"] == 0
     md = wq.render_markdown(rep)
     assert "SIP replay" in md and "-$5" in md
+
+
+# ---------------------------------------------------------------- 2026-12-22 review: coverage, halts, running books
+
+def run_minutes(c, day, start, end):
+    c.execute("CREATE TABLE IF NOT EXISTS engine_minutes (session TEXT, mode TEXT, ts REAL, PRIMARY KEY (session, ts))")
+    t = ts(day, start)
+    while t < ts(day, end):
+        c.execute("INSERT INTO engine_minutes VALUES (?,?,?)", (day, "paper", t))
+        t += 60
+
+
+def test_report_says_how_much_of_each_session_the_engine_ran(db):
+    p, c = db
+    add(c, "F1", "2026-09-30", 10)
+    run_minutes(c, "2026-09-30", "08:30", "15:00")
+    run_minutes(c, "2026-10-01", "08:30", "10:00")
+    c.commit()
+    rep = wq.build_report(p, date(2026, 10, 2), now=ts("2026-10-02", "15:30"))
+    assert [(d["day"], d["measured"], d["ran"], d["total"]) for d in rep["coverage"]] == [
+        ("2026-09-28", False, 0, 390), ("2026-09-29", False, 0, 390), ("2026-09-30", True, 390, 390),
+        ("2026-10-01", True, 90, 390), ("2026-10-02", True, 0, 390)]
+    md = wq.render_markdown(rep)
+    assert "| 2026-09-28 | not measured |" in md
+    assert "| 2026-09-30 | 100% |" in md
+    assert "| 2026-10-01 | 23% | 10:00-15:00 |" in md
+    assert "| 2026-10-02 | 0% (never ran) |" in md
+    json.dumps(rep)
+
+
+def test_an_unfinished_session_is_not_judged(db):
+    p, _ = db
+    rep = wq.build_report(p, date(2026, 10, 2), now=ts("2026-10-01", "12:00"))
+    assert [d["day"] for d in rep["coverage"]] == ["2026-09-28", "2026-09-29", "2026-09-30"]
+
+
+def test_trades_closed_by_a_safety_halt_are_shown_apart(db):
+    p, c = db
+    add(c, "F1", "2026-09-30", -10, exit_reason="SAFETY: no fresh quote for NVDA in 11s, stop can't be checked")
+    add(c, "F1", "2026-10-01", -20, exit_reason="Robinhood sign-in expired: run `x`")
+    add(c, "F1", "2026-10-01", -30, exit_reason="book halted: daily loss -$75 (F only)")     # its own rule
+    add(c, "F1", "2026-10-02", 40, exit_reason="stop")
+    c.commit()
+    rep = wq.build_report(p, date(2026, 10, 2))
+    cd = rep["books"]["F1"]["cumulative_detail"]
+    assert cd["halt_closed"]["n"] == 2 and cd["halt_closed"]["net"] == pytest.approx(-30)
+    assert cd["by_rule"]["n"] == 2 and cd["by_rule"]["net"] == pytest.approx(10)
+    md = wq.render_markdown(rep)
+    assert "2 of 4 trades were closed by a safety halt, not by the book's rules" in md
+
+
+def test_bonferroni_counts_only_the_books_that_run(db):
+    p, c = db
+    add(c, "F1", "2026-10-01", 5)
+    c.commit()
+    cfg = {"books": {"account": {"paper_balance": 1}, "A_x": {"enabled": True}, "B_x": {"enabled": False},
+                     "C_bear": {"enabled": False}, "F1_x": {"enabled": True}, "F2_x": {"enabled": True},
+                     "E_x": {"enabled": True}}}
+    rep = wq.build_report(p, date(2026, 10, 2), cfg=cfg)
+    assert rep["running"] == ["A", "E", "F1", "F2"] and rep["bonferroni_alpha"] == pytest.approx(0.0125)
+    md = wq.render_markdown(rep)
+    assert "4 books run at once (A, E, F1, F2)" in md and "p < 0.0125" in md
+
+
+def test_the_iex_note_names_no_stale_bar_size(db):
+    p, c = db
+    add(c, "A", "2026-10-01", 5)
+    c.commit()
+    assert "8-print" not in wq.render_markdown(wq.build_report(p, date(2026, 10, 2)))

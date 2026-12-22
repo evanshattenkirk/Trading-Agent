@@ -7,7 +7,11 @@ the opening ATM straddle vs the move that followed.
 
 Statistics follow the data plugin's statistical-analysis method: mean and median together, bootstrap CI for
 the mean (P&L is skewed), Wilson CI for win rate, IQR outliers counted but never removed, and a Bonferroni
-note because five books are tested at once.
+note because several books run at once (the ones enabled in config.yaml).
+
+Coverage: how much of each session this week the engine ran (journal.engine_minutes), because a day the Mac slept
+through or a book sat halted isn't a day the strategy had no trades. Trades a safety halt closed are counted apart from
+the ones a book's own rules closed.
 
 Taker costs: combo fills (books B-E) log the natural price at fill time, so taker P&L re-prices every fill
 there. Single-leg fills (book A) log only the price, so the natural (ask to buy, bid to sell) comes from the
@@ -33,9 +37,13 @@ import random
 import sqlite3
 import statistics
 import sys
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from agentdesk import coverage
+from agentdesk.config import load_config
 
 CT = ZoneInfo("America/Chicago")
 
@@ -60,9 +68,9 @@ BACKTEST_RANGE = {
 }
 
 QUOTE_MATCH_S = 15.0
-BOOK_COUNT = len(BOOKS)                 # for the Bonferroni note
 ALPHA = 0.05
-ORDER_STATE_WORDS = ("halt", "mismatch", "order state", "orderstate", "watchdog", "stale", "ambiguous", "kill")
+ORDER_STATE_WORDS = ("halt", "mismatch", "order state", "orderstate", "watchdog", "stale", "ambiguous", "kill", "safety:",
+                     "sign-in expired")
 
 
 # ---------------------------------------------------------------- statistics
@@ -365,6 +373,12 @@ def _order_state_flags(trades: list) -> list:
     return [t for t in trades if any(w in (t.get("exit_reason") or "").lower() for w in ORDER_STATE_WORDS)]
 
 
+def _closed_by_halt(t: dict) -> bool:
+    """Closed because the engine stopped trusting its data or was killed, not by the book's rules (its own daily loss
+    limit is one of them)."""
+    return bool(_order_state_flags([t])) and "daily loss" not in (t.get("exit_reason") or "").lower()
+
+
 def promotion_gates(book: str, trades: list) -> list[dict]:
     """HANDOFF 10.8 minimums (E: 7E gate). ok is True/False, or None when it can't be judged yet."""
     taker = [t["pnl_taker"] for t in trades]
@@ -572,6 +586,8 @@ def _book_block(trades: list) -> dict:
         "fills_priced": sum(t["priced"] for t in trades),
         "fills_unpriced": sum(t["unpriced"] for t in trades),
         "l2": l2_split(trades),
+        "halt_closed": trade_stats([t["pnl_taker"] for t in trades if _closed_by_halt(t)]),
+        "by_rule": trade_stats([t["pnl_taker"] for t in trades if not _closed_by_halt(t)]),
         "exit_reasons": _counts(t.get("exit_reason") or "?" for t in trades),
     }
 
@@ -583,8 +599,26 @@ def _counts(it) -> dict:
     return dict(sorted(d.items(), key=lambda kv: -kv[1]))
 
 
-def build_report(journal, week_ending: date, modes=("paper", "shadow"), sip_dir=None) -> dict:
+def running_books(cfg) -> list[str]:
+    """Letters of the books enabled in config: the tests that run side by side."""
+    return sorted({k.split("_")[0] for k, v in (cfg.get("books") or {}).items() if isinstance(v, dict) and v.get("enabled")})
+
+
+def coverage_block(journal, ws: str, we: str, cfg, now: float) -> list[dict]:
+    """Each finished session of the week: how many of its market minutes the engine ran."""
+    first, out = coverage.first_session(journal), []
+    for d in coverage.finished(now, cfg, date.fromisoformat(ws) - timedelta(days=1)):
+        c = coverage.session(journal, d, cfg) if str(d) <= we else None
+        if c is not None:
+            out.append({"day": str(d), "measured": bool(first and str(d) >= first), "ran": c.ran, "total": c.total,
+                        "missing": c.missing()})
+    return out
+
+
+def build_report(journal, week_ending: date, modes=("paper", "shadow"), sip_dir=None, cfg=None, now=None) -> dict:
     ws, we = week_bounds(week_ending)
+    cfg = cfg if cfg is not None else load_config()
+    running = running_books(cfg)
     sip_days = load_sip_replays(sip_dir) if sip_dir else {}
     trades = enrich([t for t in load_trades(journal, modes) if t["session"] and t["session"] <= we], QuoteBook(journal))
     books = {}
@@ -609,7 +643,8 @@ def build_report(journal, week_ending: date, modes=("paper", "shadow"), sip_dir=
         "books": books,
         "straddle_week": straddle_vs_realized(journal, ws, we),
         "straddle_all": straddle_vs_realized(journal, "2000-01-01", we),
-        "alpha": ALPHA, "bonferroni_alpha": ALPHA / BOOK_COUNT,
+        "alpha": ALPHA, "running": running, "bonferroni_alpha": ALPHA / max(1, len(running)),
+        "coverage": coverage_block(journal, ws, we, cfg, time.time() if now is None else now),
         "crew": crew_scorecard(journal, trades, ws, we),
     }
 
@@ -745,6 +780,7 @@ def _need(g) -> str:
 def render_markdown(rep: dict) -> str:
     L = [f"# Weekly Quant report, week of {rep['week_start']} to {rep['week_ending']}", ""]
     books = rep["books"]
+    L += _coverage_section(rep)
     if not books:
         L += ["No paper trades in the journal through this week yet (sim trades never count).", ""]
     else:
@@ -773,8 +809,8 @@ def render_markdown(rep: dict) -> str:
             tp = "n/a" if ct_.get("t") is None else f"{ct_['t']:+.2f} ({_p(ct_['p'])})"
             L.append(f"| {b}{_iex_tag(b, r)} | {cd['daily']['sessions']} | {c['n']} | {_usd(ct_['net'])} | "
                      f"{_usd(ct_.get('mean'))} / {_usd(ct_.get('median'))} | {tp} | {ci_s} | {_usd(cd['daily']['max_drawdown'])} |")
-        L += ["", f"Five books are tested at once, so a result counts as significant only at p < "
-                  f"{rep['bonferroni_alpha']:.2f} (Bonferroni, {ALPHA:.2f} / {BOOK_COUNT}), not 0.05. "
+        L += ["", f"{len(rep['running'])} books run at once ({', '.join(rep['running'])}), so a result counts as "
+                  f"significant only at p < {rep['bonferroni_alpha']:.4f} (Bonferroni), not {ALPHA:.2f}. "
                   "Trades inside one session are not independent; the per-session t is shown per book as a check.", ""]
         for b, r in books.items():
             L += _book_section(b, r)
@@ -791,6 +827,19 @@ def render_markdown(rep: dict) -> str:
           "- Order-state flags are exits whose reason mentions a halt, mismatch, stale quote or kill; "
           "each needs Evan to confirm it is resolved before a promotion.", ""]
     return "\n".join(L)
+
+
+def _coverage_section(rep: dict) -> list:
+    rows = rep.get("coverage")
+    if not rows:
+        return []
+    L = ["## Did the engine run?", "", "Share of each session's market minutes the engine was awake for. A missed day or a "
+         "gap is missing data, not a day without a signal.", "", "| Session | Ran | Missed (CT) |", "|---|---|---|"]
+    for d in rows:
+        ran = ("not measured" if not d["measured"] else "0% (never ran)" if not d["ran"]
+               else f"{math.floor(100 * d['ran'] / d['total'])}%")
+        L.append(f"| {d['day']} | {ran} | {d['missing'] if d['measured'] and d['ran'] else ''} |")
+    return L + [""]
 
 
 def _iex_tag(b: str, r: dict) -> str:
@@ -821,6 +870,11 @@ def _book_section(b: str, r: dict) -> list:
                  f"would block {l2['would_block']['n']}, mean {_usd(l2['would_block']['mean'])}; "
                  f"Welch t {_m(l2['welch_t'], 2)}. Enforce only if this separates winners from losers after ~50 trades.")
     L.append("- Exits: " + ", ".join(f"{k} {v}" for k, v in list(cd["exit_reasons"].items())[:6]) + ".")
+    h, k = cd["halt_closed"], cd["by_rule"]
+    if h["n"]:
+        rest = f"The other {k['n']}: net {_usd(k['net'])}, mean {_usd(k['mean'])}, t {_m(k.get('t'), 2)}." if k["n"] else ""
+        L.append(f"- {h['n']} of {c['n']} trades were closed by a safety halt, not by the book's rules (net at taker "
+                 f"{_usd(h['net'])}), so the totals above are not a clean test of the book. {rest}".rstrip())
     evidence = True
     if b == "A":
         L += _sip_section(r)
@@ -845,7 +899,7 @@ def _sip_section(r: dict) -> list:
     sc = r.get("sip_cumulative") or {}
     if not sc.get("days"):
         return L + ["No SIP replay yet, so book A's IEX paper results are not evidence. IEX sees about 4% of SPY "
-                    "prints and its 8-print \"144t\" bars miss about half the real 144t crosses.", ""]
+                    "prints, so its \"144t\" bars (a few IEX prints each) are an approximation.", ""]
     L += ["| Window | Days | SIP replay net (PF) | IEX replay net (PF) | IEX paper net | Signal agreement | 144t crosses caught |",
           "|---|---|---|---|---|---|---|"]
     for name, blk, paper in (("This week", r.get("sip_week") or {}, r["week"]), ("Since start", sc, r["cumulative"])):

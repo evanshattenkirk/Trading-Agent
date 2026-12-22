@@ -36,9 +36,12 @@ from .host import FILLS
 
 log = logging.getLogger("agentdesk.book_f2")
 MAX_EXIT_TRIES = 3
+SCAN_RETRY_SEC = 60         # a put scan that couldn't read its data runs again this often until 15:50 ET
+CHECK_RETRY_SEC = 30        # so does one name's entry check that failed, while its entry window is open
+PUT_WINDOW_MIN = 10
 REFRESH_RETRY_SEC = 300     # the day's report check on open spreads retries this often until the calendar reads
 NO_LEG_QUOTE, QUOTES_DOWN = "no quote on a leg", "quotes unavailable"      # why a close went at the last mark
-LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "pnl_pct",
+LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "carried", "pnl_pct",
                "max_loss", "status")
 
 
@@ -101,6 +104,9 @@ class F2Host:
         self.day = day
         self.armed: dict = {}              # symbol -> F.ScanRow, C setups waiting for the OR-high break
         self.c_armed = self.p_done = False
+        self.puts: dict = {}               # symbol -> its signal, put picks not checked yet (or whose check failed)
+        self._retry_at: dict = {}          # what failed ("scan" or a symbol) -> when to try it again
+        self._ordered: set = set()         # names whose entry order went out: an error after that is never retried
         self.cal, self.cal_ok = None, False
         self._last_trigger_poll = -1e18
         self.spot: dict = {}              # symbol -> (price, ts) from F2's own equity polls
@@ -143,6 +149,7 @@ class F2Host:
         for p in rows:
             p.last_quote_ts = now
             self.book.open.append(self._tag(p))
+            self._start_day(p, now)
             self._log(now, "warn", f"book F2: restored {p.label}, {p.qty} @ {p.entry:.2f}; exit {p.meta.get('exit_day')}")
         if bad:
             self.book.halt(f"unreadable f2_positions rows: {', '.join(bad)}")
@@ -150,6 +157,10 @@ class F2Host:
         today = str(session_date(now))                                 # a restart mid-day keeps today's limits
         self.account.on_closed(self.book.restore_day(todays_trades(self.e.journal, today, S.BOOK), today))
         self._check_day_loss(now)
+
+    def _start_day(self, p: ComboPosition, now: float) -> None:
+        if p.start_day(session_date(now)):
+            self.j.save(p, now)
 
     async def on_bar(self, bar) -> None:
         return None
@@ -163,6 +174,8 @@ class F2Host:
             if d != self.day:
                 self._reset_day(d)
                 self.book.reset_day()
+                for p in self.book.open:
+                    self._start_day(p, now)
             if S.is_session(d, self.holidays):
                 await self._tick(now)
         finally:
@@ -212,12 +225,22 @@ class F2Host:
                 self._last_trigger_poll = now
                 await self._triggers(now)
         p0 = hhmm(self.c["entry_p_et"])
-        if not self.p_done and p0 <= t and (t.hour * 60 + t.minute) < p0.hour * 60 + p0.minute + 10:    # a 10-minute window
-            self.p_done = True
+        if t < p0:
+            return
+        if (t.hour * 60 + t.minute) >= p0.hour * 60 + p0.minute + PUT_WINDOW_MIN:
+            if not self.p_done and "scan" in self._retry_at:
+                self._log(now, "warn", "book F2: no put scan today: its data never came back inside the 10-minute window")
+            self.p_done, self.puts = True, {}
+            return
+        if not self.p_done:
             if self.e.risk.early_close(now):
+                self.p_done = True
                 self._skip(now, "half day: no 15:40 ET put scan")
-            else:
+            elif now >= self._retry_at.get("scan", 0):
                 await self._put_scan(now)
+        for s, x in list(self.puts.items()):
+            if now >= self._retry_at.get(s, 0) and await self._try(s, S.PUT, now, x["last"], x):
+                self.puts.pop(s, None)
 
     # ------------------------------------------------------------ signals
     def _arm_calls(self, now: float) -> None:
@@ -251,24 +274,65 @@ class F2Host:
         self._read_ok(now, "breakout quotes")
         for s, r in list(self.armed.items()):
             p = px.get(s)
-            if p is not None and p > r.or_high:
-                self.armed.pop(s, None)
-                await self._consider(s, S.CALL, now, p, {"rvol5": r.rvol5, "or_high": r.or_high, "or_low": r.or_low,
-                                                         "gap_pct": r.gap_pct, "trigger": p})
+            if p is not None and p > r.or_high and now >= self._retry_at.get(s, 0):
+                if await self._try(s, S.CALL, now, p, {"rvol5": r.rvol5, "or_high": r.or_high, "or_low": r.or_low,
+                                                       "gap_pct": r.gap_pct, "trigger": p}):
+                    self.armed.pop(s, None)
+
+    async def _try(self, sym: str, setup: str, now: float, spot: float, signal: dict) -> bool:
+        """One name's entry check. An error in it (a chain or quote read that failed) never costs the other names
+        theirs or counts toward the book halt: it is logged as a decision and the check is retried while the entry
+        window is open. An error once its order went out isn't retried and still counts. True when it's settled."""
+        try:
+            await self._consider(sym, setup, now, spot, signal)
+            return True
+        except Exception as ex:
+            if sym in self._ordered:
+                self.armed.pop(sym, None)
+                self.puts.pop(sym, None)
+                raise
+            if sym not in self._retry_at:           # one row and one line per name, however long it keeps failing
+                why = f"check failed, retrying: {type(ex).__name__}: {str(ex)[:160]}"
+                self.j.decision(day=str(self.day), ts=now, symbol=sym, setup=setup, spot=spot, signal=signal,
+                                outcome="error", reason=why)
+                self._log(now, "warn", f"book F2: {sym} {S.SETUP[setup].lower()}: {why}")
+                log.warning("book F2: %s %s: %r", sym, setup, ex)
+            self._retry_at[sym] = now + CHECK_RETRY_SEC
+            return False
 
     async def _put_scan(self, now: float) -> None:
+        """Up >= 3% on >= 1.8x average volume. The move comes from Robinhood's bars; both volumes come from one source
+        (data.day_volumes, as pre-registered): Robinhood's minute bars carry 25-48% of what its daily bars do, and
+        that mix never reached 1.8x."""
         if self.data is None:
+            self.p_done = True
             return self._skip(now, "no equity data for the 15:40 ET put scan")
         syms = sorted(self.universe)
-        daily = await self.data.daily_bars(syms, self.day)
         cur = F.et(now)
-        bars = await self.data.minute_bars(syms, self.day, 570, cur.hour * 60 + cur.minute)
-        stats = {s: S.day_stats(daily.get(s, []), sorted(bars.get(s, []), key=lambda b: b["t"])) for s in syms}
+        end = cur.hour * 60 + cur.minute
+        try:
+            daily = await self.data.daily_bars(syms, self.day)
+            bars = await self.data.minute_bars(syms, self.day, 570, end)
+            vols, to = await self.data.day_volumes(syms, self.day, end)
+        except Exception as ex:
+            if "scan" not in self._retry_at:
+                self._log(now, "warn", f"book F2: put scan failed ({type(ex).__name__}: {str(ex)[:120]}); trying again "
+                                       "every minute until 15:50 ET")
+            self._retry_at["scan"] = now + SCAN_RETRY_SEC
+            return
+        self.p_done = True
+        stats = {s: S.day_stats(daily.get(s, []), sorted(bars.get(s, []), key=lambda b: b["t"]), vols[s])
+                 for s in syms if s in vols}
+        stats = {s: x for s, x in stats.items() if x}
         picks = S.put_signals(stats, self.c)
         self._log(now, "info", "book F2 put scan: " + (", ".join(f"{s} +{x['chg_pct']:.1f}% {x['vol_ratio']:.1f}x vol"
-                                                                 for s, x in picks) or "no name up 3% on 1.8x volume"))
-        for s, x in picks:
-            await self._consider(s, S.PUT, now, x["last"], {**x, "rv20": realized_vol(daily.get(s, []))})
+                                                                 for s, x in picks) or "no name up 3% on 1.8x volume")
+                               + f" ({len(stats)} of {len(syms)} names with data, volume to {to // 60}:{to % 60:02d} ET)")
+        log.info("book F2 put scan, every name: %s; no data: %s",
+                 ", ".join(f"{s} {x['chg_pct']:+.1f}% {x['vol_ratio']:.2f}x" for s, x in
+                           sorted(stats.items(), key=lambda sx: -sx[1]["vol_ratio"])) or "none",
+                 ", ".join(s for s in syms if s not in stats) or "none")
+        self.puts = {s: {**x, "rv20": realized_vol(daily.get(s, []))} for s, x in picks}
 
     # ------------------------------------------------------------ entries
     def _gate(self) -> str | None:
@@ -393,6 +457,7 @@ class F2Host:
         ok, why = self.account.can_open(round(fair * 100 * lots, 2), self._all_risk(), self.e.risk.st.day_pnl)
         if not ok:
             return skip(why)
+        self._ordered.add(sym)
         res = await self.exec.work(legs, cs, lots, False, True, False, now)
         self._order_event(now, sym, "open", lots, res, S.SETUP[setup])
         if res.filled_qty <= 0:

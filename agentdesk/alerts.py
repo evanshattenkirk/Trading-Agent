@@ -15,10 +15,10 @@ import logging
 import os
 import subprocess
 import urllib.request
-from datetime import time
+from datetime import date, time, timedelta
 from pathlib import Path
 
-from . import health
+from . import coverage, health
 from .clock import ct, session_date
 from .config import expand
 
@@ -149,6 +149,49 @@ def diff(prev: dict, report: dict, now: float, cfg) -> tuple[list[str], dict]:
     return texts, state
 
 
+# ---------------------------------------------------------------- sessions the Mac slept through
+FULL_SHARE = 0.95           # a session the engine ran this much of is a full one
+SLEPT_MIN = 15              # minutes missed so far today before the mid-session text
+AWAKE = "Keep the Mac plugged in with the lid open from 08:00 to 15:15 CT."
+
+
+def session_texts(prev: dict, now: float, cfg) -> tuple[list[str], dict]:
+    """Sessions the engine missed or only partly ran: one text per finished session (after its close, or when the Mac
+    next wakes in the day window), and one text a day as soon as SLEPT_MIN minutes of the running session are missing.
+    State: `judged` = the last finished session looked at, `slept` = the day of the last mid-session text."""
+    state = dict(prev)
+    today = session_date(now)
+    if "judged" not in state:                       # the first check judges nothing from before it
+        past = coverage.finished(now, cfg, today - timedelta(days=10))
+        state["judged"] = str(past[-1] if past else today - timedelta(days=1))
+        state["slept"] = str(today)                 # nor the minutes before an install in market hours
+        return [], state
+    if not daytime(now, cfg):
+        return [], state
+    texts, lines = [], []
+    journal = Path(expand(cfg["journal_path"]))
+    for d in coverage.finished(now, cfg, date.fromisoformat(state["judged"])):
+        c = coverage.session(journal, d, cfg)
+        if c is None:                               # journal busy: judge it at the next check
+            break
+        state["judged"] = str(d)
+        if c.ran == 0:
+            lines.append(f"{d:%a %b} {d.day}: the engine didn't run at all")
+        elif c.share < FULL_SHARE:
+            lines.append(f"{d:%a %b} {d.day}: the engine ran {c.ran} of {c.total} market minutes ({c.share:.0%}); "
+                         f"missing {c.missing()}")
+    if lines:
+        texts.append("AgentDesk missed market time\n" + "\n".join(lines[-5:]) + f"\nThe Mac was asleep or off. {AWAKE}")
+    start, end = coverage.bounds(today, cfg)
+    if health.trading_day(now, cfg) and start < now < end and state.get("slept") != str(today):
+        c = coverage.session(journal, today, cfg, until=now)
+        if c is not None and c.total - c.ran >= SLEPT_MIN:
+            state["slept"] = str(today)
+            texts.append(f"AgentDesk {ct(now):%H:%M}: the engine missed {c.total - c.ran} of the first {c.total} market "
+                         f"minutes today ({c.missing()}). {AWAKE}")
+    return texts, state
+
+
 # ---------------------------------------------------------------- one run of the job
 HELLO = "AgentDesk alerts are on. You'll get a text here when the Manager panel turns amber or red."
 MAX_TRIES = 3
@@ -221,6 +264,8 @@ def check(cfg, now: float, *, fetcher=fetch, local=None, sender=send, to: str | 
     if rep is not None:
         texts, st = diff(st, rep, now, cfg)
         new += texts
+    texts, st = session_texts(st, now, cfg)
+    new += texts
     today = str(session_date(now))
     if not to and st.get("no_to") != today:
         st["no_to"] = today

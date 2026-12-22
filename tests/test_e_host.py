@@ -443,3 +443,27 @@ def test_yesterdays_vix_is_not_used_today():                                    
     tick(h, ch, at(TUE, 14, 45))
     assert not h.book.open
     assert [d["reason"] for d in h.ej.decisions() if d["day"] == str(TUE)] == ["no prior VIX close"]
+
+
+def test_an_overnight_positions_day_starts_at_the_last_close():                   # review 2026-12-22
+    h, eng, ch = make(cal=(AMD_EV,))
+    tick(h, ch, at(MON, 14, 45))
+    p = by_symbol(h)["AMD"]
+    assert p.to_dict()["carried"] == 0.0                                         # opened today: all of it is today's
+    ch.set("AMD", FRI1, 100, "call", 2.10, 2.20, 0.62)
+    tick(h, ch, at(MON, 14, 59))
+    close = p.total_pnl
+    assert close < 0
+    tick(h, ch, at(TUE, 8, 0))
+    assert p.to_dict()["carried"] == round(close, 2)
+    ch.set("AMD", FRI1, 100, "call", 2.20, 2.30, 0.62)
+    tick(h, ch, at(TUE, 9, 0))
+    assert p.total_pnl > close and p.to_dict()["carried"] == round(close, 2)
+    eng2 = FakeEngine(FakeQuotes(), eng.cfg)                                      # a restart mid-day keeps it
+    eng2.journal, eng2.feed.t = eng.journal, at(TUE, 10, 0)
+    h2, _, _ = make(cal=(AMD_EV,), engine=eng2, chains=ch)
+    asyncio.run(h2.start())
+    assert by_symbol(h2)["AMD"].to_dict()["carried"] == round(close, 2)
+    asyncio.run(h2.flatten("manual flatten", at(TUE, 10, 0)))
+    b = h2.book.to_dict()
+    assert b["carried"] == round(close, 2) and b["day_pnl"] == round(h2.book.closed[0].total_pnl, 2)
