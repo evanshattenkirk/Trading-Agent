@@ -47,7 +47,11 @@ class StocksInPlay:
     def new_day(self, day) -> None: ...
 
     def plan(self, pos) -> str:
-        return f"stop {pos.stop:.2f} (0.10 x ATR {pos.atr:.2f}); exit {self.c['exit_et']} ET; no target, no trail"
+        c = self.c
+        rule = (f"opening-range low, kept {c.get('stop_atr_min', 0.10):.2f}-{c.get('stop_atr_max', 0.50):.2f} x ATR "
+                f"{pos.atr:.2f} below the fill" if c.get("stop_mode") == "or_low" else
+                f"{c['stop_atr_frac']:.2f} x ATR {pos.atr:.2f}")
+        return f"stop {pos.stop:.2f} ({rule}); exit {c['exit_et']} ET; no target, no trail"
 
 
 class FHost:
@@ -84,6 +88,7 @@ class FHost:
         self.uni: dict[str, dict] = {}
         self.hist: list[dict] = []
         self.prepared = self.scanned = False
+        self.fallback = False                  # the broad universe was unavailable: S&P list today
         self._prep_try = -1e18
         self.scan: F.ScanResult | None = None
         self.rows: dict[str, F.ScanRow] = {}
@@ -233,9 +238,11 @@ class FHost:
         if u.get("source") == "all_us" and hasattr(self.data, "us_daily"):
             daily = await self.data.us_daily(self.day)
             broad = bool(daily)
+            self.fallback = not broad
             if not broad:
-                self._log(now, "warn", "book F1: no broad US universe today (Alpaca keys or symbol list missing); "
-                                       "using the S&P universe")
+                why = getattr(self.data, "us_daily_error", None) or "Alpaca keys or symbol list missing"
+                self._log(now, "warn", f"book F1: no broad US universe today ({why}); using the S&P universe, and "
+                                       "today's trades are tagged")
         if not broad:
             sp = set(await self.data.sp500())
             daily = await self.data.daily_bars(sorted(sp | set(u.get("extra", []))), self.day)
@@ -440,7 +447,8 @@ class FHost:
         return {"gap_pct": r.gap_pct, "or_atr": r.or_atr, "rvol5": r.rvol5,
                 "min_after_scan": round((now - F.at_et(self.day, _scan_time(self.c))) / 60, 1),
                 "spy_vs_vwap_bp": round((spy / vwap - 1) * 1e4, 1) if spy and vwap else None,
-                "catalyst": (r.news or {}).get("catalyst")}
+                "catalyst": (r.news or {}).get("catalyst"),
+                **({"universe": "sp500 fallback"} if self.fallback else {})}
 
     async def _exit(self, p: F.FPos, why: str, now: float, bar_px: float | None = None) -> None:
         if p.status != "open" or p.exiting:

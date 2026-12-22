@@ -254,6 +254,46 @@ def test_rvol_base_caches_by_source_so_volumes_never_mix(tmp_path):
     assert (tmp_path / "or" / f"{d}.json").exists() and (tmp_path / "or_sip" / f"{d}.json").exists()
 
 
+def test_a_day_on_the_sp500_list_says_why_and_tags_its_trades():               # full review 2026-12-22, finding 8
+    class Down(FakeData):
+        us_daily_error = "ReadTimeout"
+
+        async def us_daily(self, day):
+            return {}
+    data = Down(DAY)
+    eng, data, host = scanned(data=data, cfg_patch={"universe": {**CFG["universe"], "source": "all_us"}})
+    quote(data, "NVDA", 100.51, 100.52, et(9, 36, 30), last=100.52)
+    at(host, eng, et(9, 36, 30))
+    assert host.book.open[0].tags["universe"] == "sp500 fallback"
+    [line] = [d["msg"] for d in eng.bus.of("log") if "no broad US universe" in d["msg"]]
+    assert "ReadTimeout" in line
+
+
+def test_a_normal_day_is_not_tagged():
+    _, _, host, p = entered()
+    assert "universe" not in p.tags
+
+
+def test_us_daily_keeps_the_reason_it_failed(tmp_path, monkeypatch):
+    async def down(*a, **k):
+        raise TimeoutError()
+    monkeypatch.setattr(FD, "alpaca_bars", down)
+    d = FD.RobinhoodEquityData(None, {"cache_dir": str(tmp_path), "universe": {"min_price": 10}})
+
+    async def syms():
+        return ["AAPL"]
+    d.us_symbols = syms
+    assert run(d.us_daily(DAY)) == {} and "TimeoutError" in d.us_daily_error
+
+
+def test_the_plan_names_the_stop_it_uses():
+    from agentdesk.books.f_host import StocksInPlay
+    p = type("P", (), {"stop": 99.9, "atr": 2.0, "entry": 100.5, "or_low": 99.9})()
+    v2 = StocksInPlay({**V2, "exit_et": "15:55"}).plan(p)
+    assert "opening-range low" in v2 and "0.10-0.50 x ATR 2.00" in v2
+    assert "0.10 x ATR 2.00" in StocksInPlay({**CFG, "exit_et": "15:55"}).plan(p)
+
+
 def test_us_daily_without_alpaca_keys_returns_nothing(tmp_path, monkeypatch):
     monkeypatch.delenv("ALPACA_API_KEY_ID", raising=False)
     monkeypatch.delenv("ALPACA_API_SECRET_KEY", raising=False)

@@ -226,10 +226,12 @@ class RobinhoodEquityData:
         volume >= min_avg_volume, from Alpaca (free: these bars are more than 15 minutes old). {} when Alpaca keys
         or the symbol directory are missing, so the caller falls back to the S&P universe."""
         path = self.dir / "us_daily" / f"{day}.json"
+        self.us_daily_error: str | None = None         # why today's broad universe is missing
         cached = self._read(path)
         if cached is None:
             syms = await self.us_symbols()
             if not syms:
+                self.us_daily_error = "no US symbol list"
                 return {}
             u = self.c.get("universe", {})
             start = (datetime.combine(day, datetime.min.time()) - timedelta(days=50)).strftime("%Y-%m-%dT00:00:00Z")
@@ -237,7 +239,8 @@ class RobinhoodEquityData:
             try:
                 raw = await alpaca_bars(syms, "1Day", start, end, feed="sip")
             except (Exception, SystemExit) as ex:                  # _headers() exits without keys
-                log.warning("Alpaca daily bars for the broad universe failed (%s); F1 keeps the S&P universe", ex)
+                self.us_daily_error = f"Alpaca daily bars failed: {type(ex).__name__}: {ex}".rstrip(": ")
+                log.warning("%s; F1 keeps the S&P universe", self.us_daily_error)
                 return {}
             cached = {}
             for s, bs in raw.items():
