@@ -638,3 +638,19 @@ def test_f_report_has_an_f2_section_split_by_setup_and_tags():
     assert set(r["by_setup"]) == {"C calls"} and set(r["by_skew"]) == {"short leg IV >= long"}
     text = format_f2_report(r)
     assert "Book F2 (debit spreads)" in text and "By setup:" in text
+
+
+def test_an_overnight_spreads_day_starts_at_the_last_close():                     # review 2026-12-22
+    h, eng, ch, f1 = opened_call()
+    p = h.book.open[0]
+    p.mark = p.entry + 0.40
+    h.j.save(p, et(THU, 15, 59))
+    close = round(p.total_pnl, 2)
+    assert p.to_dict()["carried"] == 0.0
+    f1.day = FRI
+    tick(h, ch, et(FRI, 9, 0))
+    assert p.to_dict()["carried"] == close and h.book.to_dict()["day_pnl"] == 0.0
+    h2 = F2Host(eng, h.cfg, ch, fhost=f1, j=h.j, calendar_fn=h.calendar_fn)
+    eng.feed.t = et(FRI, 9, 1)
+    asyncio.run(h2.start())
+    assert h2.book.open[0].to_dict()["carried"] == close

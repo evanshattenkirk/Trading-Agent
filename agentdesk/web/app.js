@@ -281,7 +281,7 @@
         break;
       case 'f_positions': for (const p of e.positions || []) S.combos.set(p.id, p); mark('pos', 'header'); break;
       case 'book_skip': feedPush(e.ts, 'skip', `Book ${e.book} passed: ${e.why}`); mark('pos'); break;
-      case 'session': S.day = e.day; for (const tf of Object.keys(S.bars)) S.bars[tf] = []; S.closed = []; S.bookClosed = []; S.combos = new Map(); S.marks = []; mark('all', 'chart'); break;
+      case 'session': S.day = e.day; for (const tf of Object.keys(S.bars)) S.bars[tf] = []; S.closed = []; S.bookClosed = []; S.combos = P.heldOvernight(S.combos); S.marks = []; mark('all', 'chart'); break;
       case 'final': break;
     }
   }
@@ -310,8 +310,7 @@
   const posName = (p) => (isShares(p) ? `${p.qty}× ${p.symbol}` : p.setup);
   function bookPnl(k) {
     if (k === 'A') return (S.risk?.day_pnl || 0) + aOpenPnl();
-    const b = S.books.find((x) => x.book === k);
-    return (b?.day_pnl || 0) + combosOf(k).reduce((a, p) => a + (p.unrealized || 0) - (p.fees || 0), 0);
+    return P.bookToday(k, S.books, [...S.combos.values()]);
   }
   function bookWL(k) {
     if (k === 'A') return [S.risk?.wins || 0, S.risk?.losses || 0];
@@ -520,7 +519,7 @@
       </div>
       <p class="note">All books today.${cuts.length ? ` Crew size: ${cuts.join(', ')}.` : ' Crew size: 100%.'}</p>
       <div>${t.limits.map(meter).join('')}</div>
-      ${r.halted ? `<p class="note"><b>${esc(r.halt_reason)}</b>. No new entries until restart.</p>` : ''}
+      ${r.halted ? `<p class="note"><b>${esc(r.halt_reason)}</b>. ${P.haltNote(r)}</p>` : ''}
       ${cooling ? `<p class="note">${r.loss_streak} losses in a row: cooling off until <b>${hm(r.cooldown_until)}</b>.</p>` : ''}
       ${P.liveBlackouts(r.blackouts, now).length ? `<ul class="bl">${P.liveBlackouts(r.blackouts, now).map((b) => `<li>Blackout <b>${hm(b.start)}–${hm(b.end)}</b> ${esc(b.name)}</li>`).join('')}</ul>` : ''}
       ${gateHtml()}`;

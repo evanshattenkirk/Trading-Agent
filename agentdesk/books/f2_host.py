@@ -41,7 +41,7 @@ CHECK_RETRY_SEC = 30        # so does one name's entry check that failed, while 
 PUT_WINDOW_MIN = 10
 REFRESH_RETRY_SEC = 300     # the day's report check on open spreads retries this often until the calendar reads
 NO_LEG_QUOTE, QUOTES_DOWN = "no quote on a leg", "quotes unavailable"      # why a close went at the last mark
-LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "pnl_pct",
+LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "carried", "pnl_pct",
                "max_loss", "status")
 
 
@@ -149,6 +149,7 @@ class F2Host:
         for p in rows:
             p.last_quote_ts = now
             self.book.open.append(self._tag(p))
+            self._start_day(p, now)
             self._log(now, "warn", f"book F2: restored {p.label}, {p.qty} @ {p.entry:.2f}; exit {p.meta.get('exit_day')}")
         if bad:
             self.book.halt(f"unreadable f2_positions rows: {', '.join(bad)}")
@@ -156,6 +157,10 @@ class F2Host:
         today = str(session_date(now))                                 # a restart mid-day keeps today's limits
         self.account.on_closed(self.book.restore_day(todays_trades(self.e.journal, today, S.BOOK), today))
         self._check_day_loss(now)
+
+    def _start_day(self, p: ComboPosition, now: float) -> None:
+        if p.start_day(session_date(now)):
+            self.j.save(p, now)
 
     async def on_bar(self, bar) -> None:
         return None
@@ -169,6 +174,8 @@ class F2Host:
             if d != self.day:
                 self._reset_day(d)
                 self.book.reset_day()
+                for p in self.book.open:
+                    self._start_day(p, now)
             if S.is_session(d, self.holidays):
                 await self._tick(now)
         finally:

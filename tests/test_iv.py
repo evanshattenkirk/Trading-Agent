@@ -284,3 +284,11 @@ def test_the_in_memory_strike_list_without_a_cache_dir_is_relisted_each_day():
     t[0] = NOW + 86400
     asyncio.run(ch.strikes("AMD", date(2026, 10, 9)))
     assert len(rh.calls) == 2
+
+
+def test_an_empty_strike_list_is_not_kept_for_the_day():                          # review 2026-12-22
+    rh = FakeRH({"get_option_instruments": {"results": [], "next": None}})
+    ch = RobinhoodChains(rh, clock=lambda: NOW)
+    assert asyncio.run(ch.strikes("AMD", date(2026, 10, 9))) == set()
+    rh.responses["get_option_instruments"] = instruments("2026-10-09", [100])
+    assert asyncio.run(ch.strikes("AMD", date(2026, 10, 9))) == {100.0}

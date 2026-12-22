@@ -61,6 +61,9 @@ class Desk:
     uses_web: bool = True
 
 
+VIX1D_ASK = (" Search for VIX1D and report vix1d_flag: true when VIX1D is more than 3 points above VIX, false when it"
+             " isn't; leave it out if you can't find VIX1D (book B skips the day on true).")     # asked while B runs
+
 DESKS = {
     "macro": Desk("macro", "Macro", "US economic calendar and data surprises today: CPI, PPI, NFP, jobless claims, ISM, retail sales, GDP, PCE, consumer sentiment. Times in CT, consensus vs prior, and what a miss does to SPY."
                   " You also cover the Federal Reserve (FOMC decision, minutes or presser if today, Fed speakers today with CT"
@@ -71,9 +74,7 @@ DESKS = {
     "rates": Desk("rates", "Rates", "Treasuries, read from the Macro desk's brief. Information only: no vote.", uses_web=False),
     "fed": Desk("fed", "Fed Watch", "The Federal Reserve, read from the Macro desk's brief. Information only: no vote.", uses_web=False),
     "vol": Desk("vol", "Vol", "Volatility. Robinhood's VIX and the expected move are in the message; don't search for them."
-                 " Search for VIX1D and report vix1d_flag: true when VIX1D is more than 3 points above VIX, false when it"
-                 " isn't; leave it out if you can't find VIX1D (book B skips the day on true). Then say whether the tape"
-                 " favors trend or chop, and vote."),
+                 + VIX1D_ASK + " Then say whether the tape favors trend or chop, and vote."),
     "quant": Desk("quant", "Quant", "Reviews the engine's own trades today: win rate, avg win/loss, which setup and time windows are working, whether the market is chopping the MACD triggers.", uses_web=False),
     "risk": Desk("risk", "Risk", "Deterministic risk manager.", uses_web=False),
     "tape": Desk("tape", "Tape", "Level 2 order book reader.", uses_web=False),
@@ -86,10 +87,12 @@ BOOK_LETTERS = ("A", "B", "C", "D", "E", "F1", "F2", "G")
 # Which books each desk's size vote reaches (crew.vote_books overrides). A desk with no entry (Risk, Tape, Earnings,
 # Post-mortem) still cuts book A, as every vote did before; Rates and Fed (INFO_ONLY) reach no book.
 DEFAULT_VOTE_BOOKS = {"macro": ["A", "C"], "vol": ["A", "B", "C", "D", "G"], "quant": ["A"], "ops": ["A"]}
-BOOKS_TEXT = ("The desk runs paper books: A long SPY 0DTE calls on MACD/RSI triggers (4-5 contracts, flat by 14:40 CT);"
-              " B iron fly sold at 08:45 CT; C bull-put spreads after a bullish opening-range break; D iron condor sold at"
-              " 09:00 CT on quiet days; G SPY call calendar at 09:00 CT; E pre-earnings single-name straddles and calendars"
-              " held for days; F1 stock longs on opening-range breakouts (flat by the close); F2 single-name call and put debit spreads held up to 3 days.")
+BOOK_TEXT = {"A": "A long SPY 0DTE calls on MACD/RSI triggers (4-5 contracts, flat by 14:40 CT)",
+             "B": "B iron fly sold at 08:45 CT", "C": "C bull-put spreads after a bullish opening-range break",
+             "D": "D iron condor sold at 09:00 CT on quiet days", "G": "G SPY call calendar at 09:00 CT",
+             "E": "E pre-earnings single-name straddles held for days",
+             "F1": "F1 stock longs on opening-range breakouts (flat by the close)",
+             "F2": "F2 single-name call and put debit spreads held up to 3 days"}
 # $ per million tokens (input, output) by model prefix; cache reads cost 0.1x input, cache writes 1.25x.
 PRICES = {"claude-sonnet-5": (2.0, 10.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-4-5": (1.0, 5.0),
           "claude-opus-5-5": (4.0, 20.0)}
@@ -101,6 +104,19 @@ CITE_TAG = re.compile(r"</?cite\b[^>]*>")     # web-search citation markup the m
 # events for book B), only times still ahead block entries, and none of them flattens (Evan, decision D4,
 # 2026-10-07); a flatten time comes only from the weekly calendar or crew.events in config.
 MAX_BRIEF_EVENTS = 4
+
+
+def running_books(cfg) -> set[str]:
+    """Letters of the books enabled in config (a book's id is its key's prefix)."""
+    return {k.split("_")[0] for k, b in (cfg.get("books") or {}).items() if isinstance(b, dict) and b.get("enabled")}
+
+
+def books_text(cfg) -> str:
+    """What the desks are told the team trades: the enabled books only."""
+    on, text = running_books(cfg), dict(BOOK_TEXT)
+    if any("calendar" in s for s in ((cfg.get("books") or {}).get("E_earnings_iv") or {}).get("structures") or []):
+        text["E"] = text["E"].replace("straddles", "straddles and calendars")
+    return "The desk runs paper books: " + "; ".join(t for k, t in text.items() if k in on) + "."
 
 
 def price_of(model: str | None) -> tuple[float, float]:
@@ -895,19 +911,23 @@ class Crew:
         if client is None:
             return None
         desk = DESKS[key]
-        books = self._routes(key)
+        on = running_books(self.e.cfg)
+        books = [b for b in self._routes(key) if b in on]
+        web = desk.uses_web and (key != "vol" or "B" in on)        # Vol searches only for VIX1D, which only book B reads
+        search = "Use web search for today's facts; never" if web else "Never"
+        role = desk.role if key != "vol" or web else desk.role.replace(VIX1D_ASK, "")
         reach = (f"Your size vote applies to books {', '.join(books)}." if books
                  else "Your size vote applies to no book: you inform only.")
         ctx = (f"Today is {ct(now).strftime('%A %Y-%m-%d')}, {ct(now).strftime('%H:%M')} CT. SPY last {self.e.price}. "
-               f"{BOOKS_TEXT} {reach}")
-        system = (f"You are the {desk.name} desk on a small options trading team. Your beat: {desk.role} "
-                  f"Be terse and numeric. Use web search for today's facts; never invent data. If you cannot verify "
+               f"{books_text(self.e.cfg)} {reach}")
+        system = (f"You are the {desk.name} desk on a small options trading team. Your beat: {role} "
+                  f"Be terse and numeric. {search} invent data. If you cannot verify "
                   f"something, leave it out.\n\n{SCHEMA_HINT}")
         user = ctx + (f"\n\n{extra_label}:\n{extra}" if extra else "") + f"\n\nGive the {desk.name} brief."
         model = self.cfg["fast_model"] if key == "quant" else self.cfg["model"]
         kwargs = dict(model=model, max_tokens=DESK_MAX_TOKENS,
                       system=cached_system(system), messages=[{"role": "user", "content": user}])
-        if desk.uses_web and self.cfg.get("web_search", True):
+        if web and self.cfg.get("web_search", True):
             kwargs["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": 4}]
         try:
             msg = await asyncio.wait_for(client.messages.create(**kwargs), timeout=120)
@@ -1032,8 +1052,8 @@ class Crew:
 
     async def _vol_read(self, slot: str, now: float) -> dict:
         """Vol's numbers come from Robinhood: VIX now (prior close as fallback) and the expected move from the recorded
-        0DTE ATM straddle (from VIX before the open). Robinhood has no VIX1D, so the premarket read makes one web call
-        for vix1d_flag, the bias and the vote; later reads keep that vote (`vote_base`). Each read re-applies the VIX
+        0DTE ATM straddle (from VIX before the open). Robinhood has no VIX1D, so the premarket read makes one call
+        for the bias and the vote (with a web search for vix1d_flag while book B runs); later reads keep that vote (`vote_base`). Each read re-applies the VIX
         rule from the current VIX: above 28 cuts to 75%, and the cut lifts when VIX falls back."""
         vix_prev = await self._vix("prev")
         vix = await self._vix("now") or vix_prev

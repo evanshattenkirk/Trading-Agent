@@ -8,6 +8,7 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass, field
 
+from ..clock import session_date
 from ..exits import Contract
 from .base import Leg
 
@@ -133,6 +134,19 @@ class ComboPosition:
         return self.total_pnl / self.risk_basis if self.risk_basis else 0.0
 
     @property
+    def carried(self) -> float:
+        """P&L up to the last close before today (0 when opened today): the dashboard's "today" leaves it out."""
+        return float((self.meta.get("day_base") or [None, 0.0])[1])
+
+    def start_day(self, day) -> bool:
+        """Call when a session day starts (or a restart restores the position), before its first new mark. False when
+        this day's base is already set."""
+        if (self.meta.get("day_base") or [None])[0] == str(day) or str(session_date(self.opened_ts)) == str(day):
+            return False
+        self.meta["day_base"] = [str(day), round(self.total_pnl, 2)]
+        return True
+
+    @property
     def label(self) -> str:
         c = self.contracts[0]
         legs = "/".join(f"{'-' if l.side == 'sell' else '+'}{l.strike:g}{l.right[0].upper()}" for l in self.legs)
@@ -147,7 +161,8 @@ class ComboPosition:
             "target": round(self.target, 2), "credit": self.credit, "width": self.width,
             "max_loss": self.max_loss if self.status == "open" else self.risk_basis,
             "pnl_pct": round(self.pnl_pct * 100, 1), "realized": round(self.realized, 2),
-            "unrealized": round(self.unrealized, 2), "total_pnl": round(self.total_pnl, 2), "fees": round(self.fees, 2),
+            "unrealized": round(self.unrealized, 2), "total_pnl": round(self.total_pnl, 2),
+            "carried": self.carried, "fees": round(self.fees, 2),
             "opened_ts": self.opened_ts, "closed_ts": self.closed_ts, "status": self.status,
             "exit_reason": self.exit_reason, "strike_reason": self.strike_reason, "entry_reasons": self.entry_reasons,
             "fills": self.fills, "l2": self.l2,

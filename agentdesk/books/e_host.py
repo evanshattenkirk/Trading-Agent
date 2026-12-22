@@ -35,7 +35,7 @@ KEY = "E_earnings_iv"
 ENTRY_RETRY_SEC = 60        # a failed calendar read is retried inside the entry window
 MAX_EXIT_TRIES = 3          # forced-exit tries without usable quotes before closing at the last mark
 NO_LEG_QUOTE, QUOTES_DOWN = "no quote on a leg", "quotes unavailable"      # why a close went at the last mark
-LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "pnl_pct",
+LIVE_FIELDS = ("id", "book", "qty", "mark", "peak", "unrealized", "realized", "fees", "total_pnl", "carried", "pnl_pct",
                "max_loss", "status")
 
 
@@ -119,12 +119,17 @@ class EHost:
         for p in rows:
             p.last_quote_ts = now
             self.book.open.append(self._tag(p))
+            self._start_day(p, now)
             self._log(now, "warn", f"book E: restored {p.label}, {p.qty} @ {p.entry:.2f}; exit {p.meta.get('exit_day')}")
         if bad:
             self.book.halt(f"unreadable e_positions rows: {', '.join(bad)}")
             self._log(now, "error", f"book E halted: {self.book.halt_reason}")
         today = str(self.day)                                          # a restart mid-day keeps today's counts
         self.account.on_closed(self.book.restore_day(todays_trades(self.e.journal, today, "E"), today))
+
+    def _start_day(self, p: ComboPosition, now: float) -> None:
+        if p.start_day(session_date(now)):
+            self.ej.save(p, now)
 
     async def on_bar(self, bar) -> None:
         return None
@@ -138,6 +143,8 @@ class EHost:
             if d != self.day:
                 self.day = d
                 self.book.reset_day()
+                for p in self.book.open:
+                    self._start_day(p, now)
             if is_trading_day(d, self.holidays):
                 await self._tick(now)
         finally:

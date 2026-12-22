@@ -43,6 +43,7 @@ class Book:
         self.closed: list = []
         self.trades = self.wins = self.losses = 0
         self.day_pnl = 0.0
+        self.carried = 0.0          # the part of day_pnl that today's closed positions had made before today
         self.halted, self.halt_reason, self.blocked = False, None, None
 
     def can_enter(self) -> tuple[bool, str]:
@@ -64,6 +65,7 @@ class Book:
         self.open = [p for p in self.open if p.id != pos.id]
         self.closed.append(pos)
         self.day_pnl += net
+        self.carried += getattr(pos, "carried", 0.0)
         if net >= 0:
             self.wins += 1
         else:
@@ -92,7 +94,7 @@ class Book:
     def to_dict(self) -> dict:
         unreal = sum(p.unrealized - p.fees for p in self.open)
         return {"book": self.letter, "key": self.key, "name": self.strategy.name, "day_pnl": round(self.day_pnl, 2),
-                "open_pnl": round(unreal, 2), "daily_loss": self.c.get("daily_loss"), "trades": self.trades, "max_trades": self.max_trades, "wins": self.wins,
+                "open_pnl": round(unreal, 2), "carried": round(self.carried, 2), "daily_loss": self.c.get("daily_loss"), "trades": self.trades, "max_trades": self.max_trades, "wins": self.wins,
                 "losses": self.losses, "halted": self.halted, "halt_reason": self.halt_reason, "blocked": self.blocked,
                 "open": [p.to_dict() for p in self.open], "closed": [p.to_dict() for p in self.closed],
                 "last_skip": self.skips[-1] if self.skips else None}

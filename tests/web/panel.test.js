@@ -119,3 +119,30 @@ test('amber and red rows are counted and named, coloured by the worst', () => {
 test('only amber reads amber', () => {
   assert.strictEqual(P.managerPill({ state: 'warn', checks: [row('Halts', 'warn')] }).cls, 'pill mgr warn');
 });
+
+// ---- 2026-12-22 review
+test("a book's day leaves out what an overnight position had made by the last close", () => {
+  const books = [{ book: 'E', day_pnl: 0, carried: 0 }];
+  const held = [{ book: 'E', total_pnl: -150, unrealized: -149, fees: 1, carried: -130 }, { book: 'F2', total_pnl: 50, carried: 0 }];
+  assert.strictEqual(P.bookToday('E', books, held), -20);
+  assert.strictEqual(P.bookToday('E', [{ book: 'E', day_pnl: -150, carried: -130 }], []), -20);     // the same after it closes
+});
+
+test('shares and older saved sessions, which carry nothing over, count as before', () => {
+  assert.strictEqual(P.bookToday('F1', [{ book: 'F1', day_pnl: 5 }], [{ book: 'F1', unrealized: 7 }]), 12);
+  assert.strictEqual(P.bookToday('E', [{ book: 'E', day_pnl: 0 }], [{ book: 'E', unrealized: -9, fees: 1 }]), -10);
+});
+
+test('a new session keeps the positions E and F2 hold overnight, their day starting at zero', () => {
+  const m = P.heldOvernight(new Map([['e1', { id: 'e1', book: 'E', total_pnl: -30 }], ['b1', { id: 'b1', book: 'B', total_pnl: 4 }],
+    ['s1', { id: 's1', book: 'F2', total_pnl: 12, carried: 3 }]]));
+  assert.deepStrictEqual([...m.keys()], ['e1', 's1']);
+  assert.deepStrictEqual([m.get('e1').carried, m.get('s1').carried], [-30, 12]);
+});
+
+test('the halt note says what stops and for how long', () => {
+  assert.strictEqual(P.haltNote({ halted: false }), '');
+  assert.match(P.haltNote({ halted: true, halt_scope: 'A', halt_sticky: true }), /Book A takes no new entries today.*other books/);
+  assert.match(P.haltNote({ halted: true, halt_scope: 'account', halt_sticky: true }), /No book takes new entries today/);
+  assert.match(P.haltNote({ halted: true, halt_scope: 'account', halt_sticky: false }), /until a restart/);
+});

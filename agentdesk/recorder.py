@@ -233,11 +233,11 @@ class RecorderDaemon:
     def _iv_day(self):
         from .desks import holidays
         from .iv import Pacer, RobinhoodChains
-        from .iv_recorder import IVDay, IVSnapshot, recorder_calendar
+        from .iv_recorder import IVDay, IVSnapshot, config_calendar, read_calendar
         client = IVClient(self)
         snap = IVSnapshot(RobinhoodChains(client, self.ivs["cache_dir"]), self.journal,
                           ((self.cfg.get("crew") or {}).get("earnings") or {}).get("universe") or [], holidays(self.cfg))
-        return IVDay(snap, lambda d: recorder_calendar(client, self.cfg, d), self.ivs,
+        return IVDay(snap, lambda d: read_calendar(client, d), self.ivs, fallback=config_calendar(self.cfg),
                      list_pacer=Pacer(float(self.ivs["list_calls_per_s"])),
                      quote_pacer=Pacer(float(self.ivs["quote_calls_per_s"])), log_fn=self._iv_log,
                      skip_days=holidays(self.cfg) | set((self.cfg.get("calendar") or {}).get("early_close") or []))

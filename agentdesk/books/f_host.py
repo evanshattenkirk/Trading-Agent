@@ -11,7 +11,7 @@ Day, in ET (the engine clock is CT):
           09:35-10:30 ET.
   -> 10:30 quotes every second: last trade above the OR high triggers a limit buy at OR high x 1.0005 (at most 3 sends
           per name, one entry per name); each completed 1-minute bar above the OR high also triggers.
-  open    stop = fill - 0.10 x ATR14, on every quote (bid <= stop) and every 1-minute bar (gap -> bar open; entry and
+  open    stop at the opening-range low, 0.10-0.50 x ATR14 below the fill, on every quote (bid <= stop) and every 1-minute bar (gap -> bar open; entry and
           stop in the same bar -> stop). Exit 15:55 ET (12:55 on half-days), kill switch, safety halt, F halt.
 F's own limits: $25 risk, $1,000 notional, 5 open, -$75 day halts F only (and flattens it). The account open-risk
 cap and paper equity are shared with every book.
