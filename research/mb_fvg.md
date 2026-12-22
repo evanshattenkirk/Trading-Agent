@@ -9,9 +9,9 @@ Real same-day QQQ and IWM quotes, calls, 2016-01 to 2026-10 (1,505 dates; filter
 
 | Stand-alone entry | Trades | Per trade, mid ± 1c | t | Per trade, taker | Random entries, mid ± 1c | Better than random by (t) |
 |---|---|---|---|---|---|---|
-| S-MB, momentum break | 4,548 | −4.09% of premium | −4.70 | −4.83% | −4.30% | +0.20% (0.22) |
-| S-FVG, first pullback into the gap | 11,402 | −3.13% | −7.87 | −3.73% | −4.24% | +1.11% (2.63) |
-| S-BOTH, break that leaves a gap | 3,246 | −2.19% | −2.48 | −2.92% | −4.78% | +2.60% (2.82) |
+| S-MB, momentum break | 4,541 | −4.32% of premium | −4.99 | −5.04% | −3.90% | −0.40% (−0.46) |
+| S-FVG, first pullback into the gap | 11,409 | −3.16% | −8.00 | −3.77% | −4.18% | +1.03% (2.47) |
+| S-BOTH, break that leaves a gap | 3,246 | −2.16% | −2.42 | −2.91% | −4.76% | +2.63% (2.89) |
 
 | Book A | Trades | Per trade, mid ± 1c | Per day (both symbols) | t | Per day, taker |
 |---|---|---|---|---|---|
@@ -21,14 +21,16 @@ Real same-day QQQ and IWM quotes, calls, 2016-01 to 2026-10 (1,505 dates; filter
 
 - **Neither filter picks better trades.** Both lose less per day only because they trade less: the loss per trade is the
   same or worse. The paired gain over unfiltered A (+$25.32 and +$11.46 a day) is what skipping losing trades buys.
+- **Filling on the next minute's actual quotes changes nothing** (`--next-row`): A −$8.47, A+MB −$10.00, A+FVG
+  −$9.31 a trade (t −5.97, −4.52, −6.15 by day). The table fills at the engine's own re-centred price, as every earlier
+  book A replay did.
 - **The momentum break is no better than a random entry**, on the index (2005-14 −0.63 bp, 2015-20 −0.11 bp) or in
   options. It agrees with HANDOFF's opening-range and noise-boundary rows.
-- **The FVG pullback has a small real effect, too small for options.** It beats random entries in options (t 2.63) and
-  on the QQQ/IWM price itself it makes +0.48 bp a trade (t 2.17), +1.05 bp for BOTH (t 2.27). At mid with no
-  cost at all the option makes −0.06% (t −0.15), and +1.00% (t 1.11) for BOTH; paying 1c each way costs about 3%.
-- **Every FVG year is negative** at mid ± 1c, and so is every momentum-break year. BOTH had one positive year (2017,
-  +0.75%).
-- **Puts** (reported only) lose too: −1.52% (t −1.44), −3.08% (t −6.61), −1.97% (t −2.00).
+- **The FVG pullback has a small real effect, too small for options.** It beats random entries in options (t 2.47) and
+  on the QQQ/IWM price itself it makes +0.49 bp a trade (t 2.21), +1.07 bp for BOTH (t 2.29). At mid with no
+  cost at all the option makes −0.08% (t −0.21), and +1.03% (t 1.13) for BOTH; paying 1c each way costs about 3%.
+- **Every FVG year is negative** at mid ± 1c, and so is every momentum-break year. BOTH had one positive year (2017).
+- **Puts** (reported only) lose too: −1.73% (t −1.66), −3.12% (t −6.71), −2.14% (t −2.16).
 
 ## Pass bar
 
@@ -57,6 +59,9 @@ Real same-day QQQ and IWM quotes, calls, 2016-01 to 2026-10 (1,505 dates; filter
 
 - The closes-only index check first filled stops at the stop price, which flattered every entry (random ones made
   +0.5 to +1.3 bp). It now fills at the minute's close. Reported-only; no primary number used it.
+- From PR #79's review: the option strike is now picked at the decision minute, not at the fill a minute later (S-MB was
+  −4.09%, S-FVG −3.13%, S-BOTH −2.19% before), and the filters were rerun with next-minute fills (above). The
+  pre-registration names both the next-minute rule and the engine replay for filters; both are reported and both fail.
 - An FVG must be larger than zero (matters only when ATR is zero).
 - `mb_fvg_posthoc.py` (underlying move, option at mid) was written after the results. It explains and selects nothing.
 - Data: 36 of 2,866 quote files not used (half-days, one session without a parity price in each symbol, and each symbol's

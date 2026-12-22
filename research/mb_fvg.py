@@ -164,7 +164,7 @@ def trade_opt(s: Sess, j: int, dist: float, right: str, lag: int = 1):
     q = s.opt
     bid, ask = (q["cb"], q["ca"]) if right == "C" else (q["pb"], q["pa"])
     r = j + lag
-    k = int(np.argmin(np.abs(q["strikes"] - q["spot"][r])))
+    k = int(np.argmin(np.abs(q["strikes"] - q["spot"][j])))      # the contract is picked at the decision, then filled
     b, a = float(bid[k, r]), float(ask[k, r])
     if not (b > 0 and a >= b) or (a - b) / ((a + b) / 2) > MAX_SPREAD:
         return None
@@ -401,7 +401,21 @@ def bars_of(s: Sess, k: float = 1.0):
             for i in range(N)]
 
 
-async def engine_day(cfg, s, hist, bars, fill_model, gate, iv=None):
+class NextRow:
+    """Fills on the next minute's actual quote row (never re-centred); decisions keep ThetaQuotes' price."""
+
+    def __init__(self, feed, panel):
+        self.feed, self.panel = feed, panel
+
+    async def quote(self, c):
+        from agentdesk.feeds.base import Quote
+        t = datetime.fromtimestamp(self.feed.t + 1e-6, ET)
+        m = min(max(t.hour * 60 + t.minute + 1, 571), 570 + N)
+        ba = self.panel.ba("C" if c.right == "call" else "P", c.strike, m)
+        return None if ba is None or ba[1] <= 0 else Quote(ba[0], ba[1], self.feed.t)
+
+
+async def engine_day(cfg, s, hist, bars, fill_model, gate, iv=None, next_row=False):
     import book_a_holdout as h
     from agentdesk.backtest import ModelQuotes, ReplayFeed
     from agentdesk.bus import Bus
@@ -413,7 +427,8 @@ async def engine_day(cfg, s, hist, bars, fill_model, gate, iv=None):
     else:
         quotes = h.ThetaQuotes(feed, Panel(s.opt))
         quotes._spot = {570 + i: float(x) for i, x in enumerate(s.opt["spot"])}
-    eng = h.bav.MirrorEngine(cfg, feed, quotes, h.bav.FillBroker(quotes, fill_model), Bus(), Journal(None), "backtest")
+    fills = NextRow(feed, Panel(s.opt)) if next_row else quotes
+    eng = h.bav.MirrorEngine(cfg, feed, quotes, h.bav.FillBroker(fills, fill_model), Bus(), Journal(None), "backtest")
     if gate is not None:
         base, t0 = eng.sig.check, bars[0].t
 
@@ -437,7 +452,7 @@ def filter_chunk(job):
     import book_a_holdout as h
     import book_a_variants as bav
     from agentdesk.config import load_config
-    stage, sym, w, nw, limit = job
+    stage, sym, w, nw, limit, next_row = job
     cfg = h.variant_cfg(load_config(ROOT / "config.yaml"), "baseline", None, False)
     warm = 5
     if stage == 1:
@@ -459,15 +474,15 @@ def filter_chunk(job):
         idle = set()                         # a gate only removes entries: no unfiltered trade, no filtered trade
         for name, gate in gates.items():
             for f in ("mid1", "taker"):
-                net, n = (0.0, 0) if f in idle else asyncio.run(engine_day(cfg, s, hist, bars, f, gate, iv))
+                net, n = (0.0, 0) if f in idle else asyncio.run(engine_day(cfg, s, hist, bars, f, gate, iv, next_row))
                 if name == "A" and n == 0:
                     idle.add(f)
                 rows.append((str(s.day), sym, name, f, net, n))
     return rows
 
 
-def filters(stage: int, workers: int, limit: int) -> dict:
-    jobs = [(stage, sym, w, workers, limit) for sym in (("spx",) if stage == 1 else SYMS) for w in range(workers)]
+def filters(stage: int, workers: int, limit: int, next_row: bool = False) -> dict:
+    jobs = [(stage, sym, w, workers, limit, next_row) for sym in (("spx",) if stage == 1 else SYMS) for w in range(workers)]
     with ProcessPoolExecutor(workers) as ex:
         rows = [r for c in ex.map(filter_chunk, jobs) for r in c]
     OUT.mkdir(exist_ok=True)
@@ -505,7 +520,7 @@ def filters(stage: int, workers: int, limit: int) -> dict:
 
 # ---------------------------------------------------------------- pass bar
 def report() -> dict:
-    r = {k: json.loads((OUT / f"{k}.json").read_text()) for k in ("stage1", "stage2", "filters1", "filters2")}
+    r = {k: json.loads((OUT / f"{k}.json").read_text()) for k in ("stage1", "stage2", "filters1", "filters2", "filters2_next_row")}
     verdict = {}
     for t in TESTS:
         a, b = r["stage1"]["ohlc"]["long"][t], r["stage2"]["long"][t]
@@ -530,6 +545,7 @@ def main():
     ap.add_argument("--src", type=Path)
     ap.add_argument("--stage", type=int, choices=[1, 2], default=2)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--next-row", action="store_true", help="filters --stage 2: fill on the next minute's quote row")
     ap.add_argument("--limit", type=int, default=0, help="first N sessions only (plumbing check; nothing is saved)")
     a = ap.parse_args()
     if a.step == "extract":
@@ -546,10 +562,10 @@ def main():
             print(*b)
         return
     res = {"stage1": stage1, "stage2": stage2, "report": report,
-           "filters": lambda: filters(a.stage, a.workers, a.limit)}[a.step]()
+           "filters": lambda: filters(a.stage, a.workers, a.limit, a.next_row)}[a.step]()
     if a.step != "report" and not a.limit:
         OUT.mkdir(exist_ok=True)
-        (OUT / f"{a.step}{a.stage if a.step == 'filters' else ''}.json").write_text(json.dumps(res, indent=1))
+        (OUT / f"{a.step}{a.stage if a.step == 'filters' else ''}{'_next_row' if a.next_row else ''}.json").write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
 
 

@@ -49,7 +49,7 @@ research.py, vrp_spreads.py and vrp2.py read `data/...` relative to the current 
 
     python research/mb_fvg.py extract --src <dir with qqq_0dte/ and iwm_0dte/>   # round 5's quotes -> data/mb_fvg_cache
     python research/mb_fvg.py stage1 ; python research/mb_fvg.py stage2          # stand-alone entries, under a minute each
-    python research/mb_fvg.py filters --stage 1 ; python research/mb_fvg.py filters --stage 2    # book A, about 10 min each
+    python research/mb_fvg.py filters --stage 1 ; python research/mb_fvg.py filters --stage 2 [--next-row]   # book A, about 10 min each
     python research/mb_fvg_posthoc.py ; python research/mb_fvg.py report         # -> mb_fvg_out/, mb_fvg_results.json
 
 ## Real SPY 0DTE quotes (ThetaData, Mac)

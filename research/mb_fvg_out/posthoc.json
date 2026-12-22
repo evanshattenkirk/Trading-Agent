@@ -1,35 +1,35 @@
 {
  "long": {
   "S-MB": {
-   "n": 4548,
+   "n": 4541,
    "underlying_bp": {
-    "mean": 0.07,
+    "mean": 0.06,
     "t": 0.13
    },
    "option_at_mid_pct": {
-    "mean": -1.07,
-    "t": -1.21
+    "mean": -1.29,
+    "t": -1.46
    },
    "option_mid1_pct": {
-    "mean": -4.09,
-    "t": -4.7
+    "mean": -4.32,
+    "t": -4.99
    },
-   "premium_bp_median": 23.2,
-   "hold_min_mean": 35.2
+   "premium_bp_median": 23.3,
+   "hold_min_mean": 35.3
   },
   "S-FVG": {
-   "n": 11402,
+   "n": 11409,
    "underlying_bp": {
-    "mean": 0.48,
-    "t": 2.17
+    "mean": 0.49,
+    "t": 2.21
    },
    "option_at_mid_pct": {
-    "mean": -0.06,
-    "t": -0.15
+    "mean": -0.08,
+    "t": -0.21
    },
    "option_mid1_pct": {
-    "mean": -3.13,
-    "t": -7.87
+    "mean": -3.16,
+    "t": -8.0
    },
    "premium_bp_median": 23.6,
    "hold_min_mean": 19.7
@@ -37,71 +37,71 @@
   "S-BOTH": {
    "n": 3246,
    "underlying_bp": {
-    "mean": 1.05,
-    "t": 2.27
+    "mean": 1.07,
+    "t": 2.29
    },
    "option_at_mid_pct": {
-    "mean": 1.0,
-    "t": 1.11
+    "mean": 1.03,
+    "t": 1.13
    },
    "option_mid1_pct": {
-    "mean": -2.19,
-    "t": -2.48
+    "mean": -2.16,
+    "t": -2.42
    },
-   "premium_bp_median": 22.6,
+   "premium_bp_median": 22.7,
    "hold_min_mean": 26.0
   }
  },
  "short": {
   "S-MB": {
-   "n": 4817,
+   "n": 4812,
    "underlying_bp": {
-    "mean": 0.56,
-    "t": 1.04
+    "mean": 0.58,
+    "t": 1.08
    },
    "option_at_mid_pct": {
-    "mean": 1.35,
-    "t": 1.26
+    "mean": 1.13,
+    "t": 1.07
    },
    "option_mid1_pct": {
-    "mean": -1.52,
-    "t": -1.44
+    "mean": -1.73,
+    "t": -1.66
    },
-   "premium_bp_median": 25.8,
+   "premium_bp_median": 25.9,
    "hold_min_mean": 32.5
   },
   "S-FVG": {
-   "n": 10869,
+   "n": 10870,
    "underlying_bp": {
-    "mean": 0.61,
-    "t": 2.51
+    "mean": 0.6,
+    "t": 2.47
    },
    "option_at_mid_pct": {
-    "mean": -0.11,
-    "t": -0.23
+    "mean": -0.14,
+    "t": -0.29
    },
    "option_mid1_pct": {
-    "mean": -3.08,
-    "t": -6.61
+    "mean": -3.12,
+    "t": -6.71
    },
-   "premium_bp_median": 24.5,
+   "premium_bp_median": 24.4,
    "hold_min_mean": 19.2
   },
   "S-BOTH": {
-   "n": 3425,
+   "n": 3427,
    "underlying_bp": {
-    "mean": 1.09,
-    "t": 2.09
+    "mean": 1.03,
+    "t": 1.98
    },
    "option_at_mid_pct": {
-    "mean": 0.98,
-    "t": 0.97
+    "mean": 0.81,
+    "t": 0.8
    },
    "option_mid1_pct": {
-    "mean": -1.97,
-    "t": -2.0
+    "mean": -2.14,
+    "t": -2.16
    },
-   "premium_bp_median": 25.2,
+   "premium_bp_median": 25.4,
    "hold_min_mean": 25.0
   }
  }

@@ -31,7 +31,7 @@ def main():
                         continue
                     free = v[2]
                     q, r, e = s.opt, j + 1, v[2]
-                    k = int(np.argmin(np.abs(q["strikes"] - q["spot"][r])))
+                    k = int(np.argmin(np.abs(q["strikes"] - q["spot"][j])))
                     b, a = (q["cb"], q["ca"]) if right == "C" else (q["pb"], q["pa"])
                     m0, m1 = (b[k, r] + a[k, r]) / 2, (b[k, e] + a[k, e]) / 2
                     rows[t].append((s.day, sgn * (q["spot"][e] / q["spot"][r] - 1) * 1e4, (m1 / m0 - 1) * 100,

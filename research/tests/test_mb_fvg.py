@@ -109,8 +109,7 @@ def test_option_trade_fills_one_minute_after_each_decision():
     ret, usd, out = x.trade_opt(s, 60, 1.0, "C")
     x_dec = next(m for m in range(61, 120) if spot[m] >= spot[60] + 2)
     assert out == x_dec + 1
-    p0, p1 = max(spot[61] - 100, 0) + 1, max(spot[x_dec + 1] - 100, 0) + 1
-    k = round(spot[61])
+    k = round(spot[60])
     p0, p1 = max(spot[61] - k, 0) + 1, max(spot[x_dec + 1] - k, 0) + 1
     assert usd["mid1"] == pytest.approx((p1 - .01 - p0 - .01 - .0008) * 100)
     assert usd["taker"] == pytest.approx((p1 - .02 - p0 - .02 - .0008) * 100)
@@ -152,3 +151,27 @@ def test_filter_gate_only_removes_entries():
         assert run(np.zeros(451, bool)) == (0, 0)
         n_open += base[1]
     assert n_open > 0
+
+
+def test_contract_is_picked_at_the_decision_not_at_the_fill():
+    s = sess([100] * 12)
+    spot = np.concatenate([[s.o[0]], s.c])
+    spot[61:] = 101.0                                       # the price jumps a strike between decision and fill
+    s.c = spot[1:]
+    s.opt = opt_for(spot)
+    s.opt["cb"][s.opt["strikes"] == 101] = 0                # the 101 call can't be bought
+    ret, usd, _ = x.trade_opt(s, 60, 5.0, "C")              # so only the 100 strike gives a trade
+    assert usd["mid1"] == pytest.approx((-.02 - .0008) * 100)
+
+
+def test_next_row_fills_use_the_next_minutes_actual_quote():
+    import asyncio
+    from datetime import datetime, time
+    from agentdesk.exits import Contract
+    spot = np.linspace(100, 110, 391)
+    panel = x.Panel(opt_for(spot))
+
+    class F:
+        t = datetime.combine(DAY, time(10, 30, 15), x.ET).timestamp()
+    q = asyncio.run(x.NextRow(F, panel).quote(Contract("QQQ", str(DAY), 100.0, "call")))
+    assert (q.bid + q.ask) / 2 == pytest.approx(spot[61] - 100 + 1, abs=1e-3)
