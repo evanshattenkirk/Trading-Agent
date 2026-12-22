@@ -490,7 +490,7 @@ The rule behind the table: max per trade ≈ 15% of the account, capped at $500;
 
 - Claude Code never calls `place_option_order`, `cancel_option_order` or `exercise_option` directly. Orders go only through the engine, in live mode, with `live_enabled: true` and an Evan-set account number. Keep MCP permission prompts on for those tools.
 - Paper is the default and must survive restarts. Promotion needs an explicit config change plus Evan's confirmation.
-- Stops live in the engine process; no multi-leg stop orders exist at Robinhood. Monitor the process health; halt on connector errors, stale quotes, a position mismatch or an ambiguous order state. If the engine task itself crashes, the process sells what is open and exits with status 1. Robinhood calls time out after `robinhood.call_timeout_sec`, and a dropped session reconnects.
+- Stops live in the engine process; no multi-leg stop orders exist at Robinhood. Monitor the process health; halt on connector errors, stale quotes, a position mismatch or an ambiguous order state. If the engine task itself crashes, the process sells what is open and exits with status 1. Robinhood calls time out after `robinhood.call_timeout_sec` (quote reads after `quote_timeout_sec`), and a dropped session reconnects.
 - Never hold short legs into 3:30 PM ET, or into earnings for E.
 - Don't change strategy rules without Evan. Propose, backtest, then apply. Don't add filters after seeing results without calling it a new, separately tested variant.
 
