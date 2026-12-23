@@ -105,9 +105,11 @@ def build(cfg, mode: str, speed: float, seed: int, sim_day: str | None = None):
     from .books.f2_host import build_f2
     from .books.group import HostGroup
     from .books.e_host import build_e
+    from .books.m_host import build_m
     fhost = build_f(engine, cfg, rh=rh, mode=mode, provider=provider, feed=feed)
     group = HostGroup.of(host, fhost, build_e(engine, cfg, rh=rh, mode=mode, provider=provider, vix=vix),
-                         build_f2(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost))
+                         build_f2(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost),
+                         build_m(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost))
     engine.books = group if group.enabled else None
     engine.closers = [feed.close] + ([rh.close] if rh is not None else [])     # run on shutdown, each with a timeout
     if rh is not None:                         # an expired sign-in halts the engine; it never opens a browser
