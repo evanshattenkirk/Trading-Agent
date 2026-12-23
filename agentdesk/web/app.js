@@ -82,11 +82,11 @@
         if (x0 == null || x1 == null || y0 == null || y1 == null) continue;
         const x = (x0 - half) * hr, w = (x1 - x0 + 2 * half) * hr, y = y0 * vr, h = Math.max((y1 - y0) * vr, vr);
         c.save();
-        c.globalAlpha = z.live ? 1 : 0.45;
+        c.globalAlpha = z.live ? 1 : 0.6;
         c.fillStyle = z.color + '33'; c.fillRect(x, y, w, h);
         c.strokeStyle = z.color + '99'; c.lineWidth = Math.max(1, Math.floor(hr)); c.strokeRect(x, y, w, h);
-        c.fillStyle = z.color; c.font = `${10 * vr}px JetBrains Mono, monospace`; c.textBaseline = 'bottom';
-        if (w > 22 * hr) c.fillText('FVG', x + 3 * hr, y - 1 * vr);
+        c.fillStyle = z.color; c.font = `${10 * vr}px JetBrains Mono, monospace`; c.textBaseline = 'middle';
+        c.fillText('FVG', x + w + 4 * hr, y + h / 2);       // past its end: trade arrows crowd the start
         c.restore();
       }
     });
