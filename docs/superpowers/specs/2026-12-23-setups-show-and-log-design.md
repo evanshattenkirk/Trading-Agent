@@ -1,6 +1,6 @@
 # Momentum breaks and FVGs: show and log only
 
-Status: waiting for Evan's approval. Evan picked "Show and log only" on 2026-12-23, after all five tests of these
+Status: approved by Evan on 2026-12-23. Evan picked "Show and log only" on 2026-12-23, after all five tests of these
 signals failed on real option quotes (`research/mb_fvg.md`).
 
 ## Why
