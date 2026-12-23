@@ -562,3 +562,8 @@ def test_ex_dates_come_from_alpaca_by_symbol(monkeypatch):
             return R()
     assert fetch_ex_dates("TLT", date(2026, 12, 1), date(2027, 1, 5), Http()) == [date(2027, 1, 4)]
     assert seen["types"] == "cash_dividend" and seen["end"] == "2027-02-19"
+
+
+def test_the_crew_is_told_about_book_m():
+    from agentdesk import crew
+    assert "M " in crew.books_text(BASE) and "Treasury" in crew.books_text(BASE) and "M" in crew.BOOK_LETTERS
