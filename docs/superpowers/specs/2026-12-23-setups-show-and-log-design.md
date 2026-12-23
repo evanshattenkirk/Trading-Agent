@@ -1,6 +1,6 @@
 # Momentum breaks and FVGs: show and log only
 
-Status: waiting for Evan's approval. Evan picked "Show and log only" on 2026-12-23, after all five tests of these
+Status: approved by Evan on 2026-12-23. Evan picked "Show and log only" on 2026-12-23, after all five tests of these
 signals failed on real option quotes (`research/mb_fvg.md`).
 
 ## Why
@@ -38,7 +38,8 @@ so tagging book A's SPY paper entries also builds the evidence that is missing.
 - `agentdesk/setups.py`, `SetupTracker`: takes closed 1-minute bars, builds its own 5-minute bars from them and holds
   today's breaks and zones. The engine feeds it where bars close, at warm-up and after a sleep refill, so a restart
   rebuilds the day.
-- A 5-minute bar with a missing minute makes no signal, so a data hole can't fake a gap.
+- A 5-minute bar with a missing minute, or the minute the engine started in, makes no signal, so a restart can't fake a gap.
+  A price-feed drop of a few seconds can still move a bar's edge, as it does for the engine's own bars.
 - The snapshot and the once-a-minute `signal` event carry the list. The chart draws the boxes with the chart library's
   own drawing hook.
 - Entry tag: `trades.setups` (JSON, new column): break yes/no and its age, gap yes/no with its zone and age, whether the

@@ -76,6 +76,7 @@ class Position:
     l2: dict | None = None
     last_quote_ts: float = 0.0      # last time manage() saw a usable quote (safety watchdog)
     crew: dict | None = None        # what the crew's vote did to this entry (qty at 1.0x, cutting desks, tweaks)
+    setups: dict | None = None      # momentum break / FVG active at the entry (setups.py; logged, never used)
 
     def __post_init__(self):
         self.qty = self.qty or self.qty_initial
@@ -113,6 +114,7 @@ class Position:
             "opened_ts": self.opened_ts, "closed_ts": self.closed_ts, "status": self.status,
             "exit_reason": self.exit_reason, "strike_reason": self.strike_reason, "fills": self.fills,
             "entry_reasons": self.entry_reasons, "l2": self.l2, "plan": plan,
+            "setups": self.setups,
         }
 
 

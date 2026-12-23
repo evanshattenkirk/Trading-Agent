@@ -21,7 +21,7 @@
   /* ------------------------------------------------------------------ state */
   const S = {
     mode: 'sim', symbol: 'SPY', ts: 0, price: null, vwap: null, prevClose: null,
-    bars: { '144t': [], '1m': [], '5m': [], '15m': [] }, signal: null, levels: [],
+    bars: { '144t': [], '1m': [], '5m': [], '15m': [] }, signal: null, levels: [], setups: { mb: [], fvg: [] },
     positions: new Map(), targets: new Map(), closed: [], skips: [], risk: null,
     crew: { briefs: {}, offline: true, directive: null }, agent: { activity: 'offline', text: '' },
     marks: [], feed: [], config: null, tf: '1m', bulk: false, l2: null, conviction: null, proposals: new Map(),
@@ -43,7 +43,7 @@
 
   /* ------------------------------------------------------------------ chart */
   const LC = window.LightweightCharts;
-  let chart, cS, vS, mS, sS, hS, rS, markersApi, levelLines = [];
+  let chart, cS, vS, mS, sS, hS, rS, markersApi, levelLines = [], zones = [], redrawZones = null;
   function buildChart() {
     const el = $('chart');
     chart = LC.createChart(el, {
@@ -67,7 +67,42 @@
     const panes = chart.panes();
     panes[0].setStretchFactor(3); panes[1].setStretchFactor(1.15); panes[2].setStretchFactor(0.9);
     markersApi = LC.createSeriesMarkers(cS, []);
+    cS.attachPrimitive(zonePrimitive);
   }
+  // FVG zones as boxes behind the candles. drawSetups() works out which bars each one spans; this only paints them.
+  const zonePrimitive = {
+    attached: (p) => { redrawZones = p.requestUpdate; },
+    paneViews: () => [{ zOrder: () => 'bottom', renderer: () => ({ draw: paintZones }) }],
+  };
+  function paintZones(target) {
+    target.useBitmapCoordinateSpace(({ context: c, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+      const ts = chart.timeScale(), half = ts.options().barSpacing / 2;
+      for (const z of zones) {
+        const x0 = ts.timeToCoordinate(z.t0), x1 = ts.timeToCoordinate(z.t1), y0 = cS.priceToCoordinate(z.top), y1 = cS.priceToCoordinate(z.bot);
+        if (x0 == null || x1 == null || y0 == null || y1 == null) continue;
+        const x = (x0 - half) * hr, w = (x1 - x0 + 2 * half) * hr, y = y0 * vr, h = Math.max((y1 - y0) * vr, vr);
+        c.save();
+        c.globalAlpha = z.live ? 1 : 0.6;
+        c.fillStyle = z.color + '33'; c.fillRect(x, y, w, h);
+        c.strokeStyle = z.color + '99'; c.lineWidth = Math.max(1, Math.floor(hr)); c.strokeRect(x, y, w, h);
+        c.fillStyle = z.color; c.font = `${10 * vr}px JetBrains Mono, monospace`; c.textBaseline = 'middle';
+        c.fillText('FVG', x + w + 4 * hr, y + h / 2);       // past its end: trade arrows crowd the start
+        c.restore();
+      }
+    });
+  }
+  function drawSetups() {
+    const bars = chartBars(S.tf), color = css('--fvg');
+    zones = [];
+    for (const z of S.setups.fvg) {
+      const span = P.zoneSpan(bars, z.t, z.end);
+      if (span) zones.push({ t0: barTime(span[0]), t1: barTime(span[1]), top: z.top, bot: z.bot, color, live: !z.broken && S.ts < z.end });
+    }
+    if (redrawZones) redrawZones();
+    drawMarkers();
+  }
+  function setSetups(x) { S.setups = x && x.mb && x.fvg ? x : { mb: [], fvg: [] }; }     // none in a session saved before 2026-12-23
+
   function labelFor(t, withSec) {
     if (S.tf === '144t') {
       const b = S.bars['144t'][t - S.bars['144t'][0]?.i] || S.bars['144t'].find((x) => x.i === t);
@@ -109,7 +144,7 @@
       if (b.rsi != null) r.push({ time: t, value: b.rsi });
     }
     cS.setData(c); vS.setData(S.tf === '15m' ? [] : v); mS.setData(m); sS.setData(s); hS.setData(h); rS.setData(r);
-    drawMarkers(); drawLevels();
+    drawSetups(); drawLevels();
     const n = c.length;
     if (n) chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - (S.tf === '144t' ? 140 : 110)), to: n + 4 });
   }
@@ -123,6 +158,10 @@
   }
   function drawMarkers() {
     const out = [];
+    for (const m of S.setups.mb) {                       // on the bar that closed the break; neutral, so it isn't read as a trade; first, so arrows stack above it
+      const b = barForTs(m.from - 1);
+      if (b) out.push({ time: barTime(b), position: 'aboveBar', shape: 'circle', color: css('--ink-2'), text: 'MB', size: 0.6 });
+    }
     for (const mk of S.marks) {
       const b = barForTs(mk.ts);
       if (!b) continue;
@@ -149,7 +188,7 @@
   function loadSnapshot(sn) {
     S.mode = sn.mode; S.symbol = sn.symbol; S.day = sn.day; S.ts = sn.ts; S.price = sn.price; S.vwap = sn.vwap;
     for (const tf of Object.keys(S.bars)) S.bars[tf] = (sn.bars?.[tf] || []).map((b) => ({ ...b }));
-    S.signal = sn.signal; S.levels = sn.levels || []; setPrev();
+    S.signal = sn.signal; S.levels = sn.levels || []; setPrev(); setSetups(sn.setups);
     S.positions = new Map((sn.positions || []).map((p) => [p.pos.id, p.pos]));
     S.targets = new Map((sn.positions || []).map((p) => [p.pos.id, p.targets]));
     S.closed = sn.closed || []; S.skips = sn.skips || []; S.risk = sn.risk; S.agent = sn.agent || S.agent;
@@ -210,7 +249,7 @@
         mark('header');
         break;
       }
-      case 'signal': S.signal = { snap: e.snap, ok: e.ok, passed: e.passed, failed: e.failed }; if (e.levels) { S.levels = e.levels; setPrev(); if (!S.bulk) drawLevels(); } mark('signal'); break;
+      case 'signal': S.signal = { snap: e.snap, ok: e.ok, passed: e.passed, failed: e.failed }; if (e.levels) { S.levels = e.levels; setPrev(); if (!S.bulk) drawLevels(); } if (e.setups) { setSetups(e.setups); if (!S.bulk) safeChart(drawSetups); } mark('signal'); break;
       case 'cross': break;
       case 'order': {
         const side = e.side === 'buy' ? 'buy' : 'sell';
@@ -219,7 +258,7 @@
       }
       case 'position': {
         S.positions.set(e.pos.id, e.pos); S.targets.set(e.pos.id, e.targets);
-        if (e.event === 'open') { addMark(true, e.ts, e.pos.qty_initial, e.pos); if (!S.bulk) drawMarkers(); feedPush(e.ts, 'buy', `Opened ${e.pos.qty}× ${e.pos.contract} @ ${px(e.pos.entry)} · ${e.pos.setup} · strike ${e.pos.strike_reason}`); }
+        if (e.event === 'open') { addMark(true, e.ts, e.pos.qty_initial, e.pos); if (!S.bulk) drawMarkers(); feedPush(e.ts, 'buy', `Opened ${e.pos.qty}× ${e.pos.contract} @ ${px(e.pos.entry)} · ${e.pos.setup} · strike ${e.pos.strike_reason}${e.pos.setups ? ' · ' + P.setupNote(e.pos.setups) : ''}`); }
         mark('pos', 'office');
         break;
       }
@@ -281,7 +320,7 @@
         break;
       case 'f_positions': for (const p of e.positions || []) S.combos.set(p.id, p); mark('pos', 'header'); break;
       case 'book_skip': feedPush(e.ts, 'skip', `Book ${e.book} passed: ${e.why}`); mark('pos'); break;
-      case 'session': S.day = e.day; for (const tf of Object.keys(S.bars)) S.bars[tf] = []; S.closed = []; S.bookClosed = []; S.combos = P.heldOvernight(S.combos); S.marks = []; mark('all', 'chart'); break;
+      case 'session': S.day = e.day; for (const tf of Object.keys(S.bars)) S.bars[tf] = []; S.closed = []; S.bookClosed = []; S.combos = P.heldOvernight(S.combos); S.marks = []; setSetups(null); mark('all', 'chart'); break;
       case 'final': break;
     }
   }
@@ -494,6 +533,7 @@
         <div><span class="k">P&amp;L</span><span class="v ${cls(pnl)}">${money(pnl)}</span></div>
       </div>
       <p class="note">Strike ${esc(p.strike_reason)}.</p>
+      ${p.setups ? `<p class="note">At entry: ${esc(P.setupNote(p.setups))}</p>` : ''}
       ${ex ? `<p class="note">Exit plan: ${esc(P.exitPlanText(ex))}${p.ripping ? ' · <b>runner holding for the 5m cross</b>' : ''}</p>` : ''}${extra}`;
   }
 

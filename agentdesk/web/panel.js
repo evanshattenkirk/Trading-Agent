@@ -37,6 +37,25 @@
     return bars[lo];
   }
 
+  // The first and last bars a zone (start to end, epoch s) overlaps, on any timeframe; null when it overlaps none.
+  function zoneSpan(bars, start, end) {
+    const i = (bars || []).findIndex((b) => b.end > start);
+    if (i < 0) return null;
+    let j = bars.length - 1;
+    while (j >= i && bars[j].t >= end) j--;
+    return j < i ? null : [bars[i], bars[j]];
+  }
+
+  // What was active when book A entered (agentdesk/setups.py's tag): shown and logged, never used. Empty without a tag.
+  function setupNote(g) {
+    if (!g) return '';
+    const z = g.zone && g.zone.map((x) => Number(x).toFixed(2)).join('–');
+    return [
+      g.mb ? `momentum break ${g.mb_age_min ? g.mb_age_min + ' min ago' : 'just now'}` : null,
+      g.fvg && z ? (g.in_zone ? `inside FVG ${z}` : `FVG ${z} active`) : null,
+    ].filter(Boolean).join(' · ') || 'no momentum break or FVG active';
+  }
+
   // Book A's exit plan: the one the engine built for this position (a next-trade tweak gives it its own), else today's
   // config (a saved session from before positions carried their plan).
   function exitPlan(pos, exits) {
@@ -112,7 +131,7 @@
       : `No book takes new entries ${until}.`;
   }
 
-  const api = { bookToday, isShares, openedText, heldOvernight, haltNote, riskTotals, liveBlackouts, onChart, openLabel, bar144, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
+  const api = { bookToday, isShares, openedText, heldOvernight, haltNote, riskTotals, liveBlackouts, onChart, openLabel, bar144, zoneSpan, setupNote, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AgentPanel = api;
 })(this);

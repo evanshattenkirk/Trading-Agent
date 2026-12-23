@@ -18,6 +18,7 @@ from .clock import at_ct, ct, ct_time, hm, is_rth, session_date
 from .exits import Contract, ExitIntent, ExitPlan, Position
 from .feeds.base import Heartbeat
 from .levels import Levels
+from .setups import SetupTracker
 from .health import session_open
 from .risk import RiskManager
 from .strategy import SignalEngine
@@ -77,6 +78,8 @@ class Engine:
         self.tick = TickBarBuilder(cfg["strategy"].get("tick_bar_effective") or cfg["strategy"]["tick_bar_size"], self.tick_tf)
         self.vwap = VWAP()
         self.levels = Levels()
+        self.setups = SetupTracker((cfg.get("calendar") or {}).get("early_close"))   # momentum breaks and FVGs: shown and logged, never traded on
+        self._setups_failed = False
         self.risk = RiskManager(cfg)
         self.open: list[tuple[Position, ExitPlan]] = []
         self.closed: list[Position] = []
@@ -174,6 +177,7 @@ class Engine:
     async def _warmup(self) -> None:
         now = self.feed.now()
         self._load_history(await self.feed.history_1m(self.cfg["data"]["history_days"]), now)
+        self._observe("partial_minute", now)
 
     def _load_history(self, hist: list[Bar], now: float, what: str = "Warm-up") -> None:
         hist = [b for b in hist if b.t + 60 <= now]     # a REST bar for the running minute is partial; live prints build it
@@ -190,6 +194,7 @@ class Engine:
                     closed.append(c)
             for x in closed:
                 self.sig.on_bar_close(x)
+            self._observe("on_1m", b)
             if d == today:                     # started mid-session: rebuild today's chart + levels
                 n_today += 1
                 self.levels.on_1m(b)
@@ -332,6 +337,7 @@ class Engine:
         for tf, b in self.tb.items():
             b.late = late[tf]
         self.levels, self.vwap, px = Levels(), VWAP(), self.price
+        self.setups = SetupTracker((self.cfg.get("calendar") or {}).get("early_close"))
         for tf in self.tb:
             self.bars[tf].clear()
         self._load_history(hist, now, "Missed bars")
@@ -475,6 +481,7 @@ class Engine:
             self.levels.set_prior_day(self.levels.hod, self.levels.lod, self.price)
         self.day = d
         self.levels.reset_session()
+        self._observe("new_session")
         self.vwap.reset()
         self.tick.reset()
         self.risk.reset_day(str(d))
@@ -652,6 +659,7 @@ class Engine:
         cross = self.sig.on_bar_close(b)
         if b.tf == "1m":
             self.levels.on_1m(b)
+            self._observe("on_1m", b)
         elif b.tf == "5m":
             self.levels.on_5m(b)
         st = self.sig.tf[b.tf]
@@ -674,7 +682,7 @@ class Engine:
                 self._last_sig_emit = _time.time()
                 ok, passed, failed = self.sig.check(now)
                 self.bus.emit("signal", now, snap=self.sig.snapshot(), ok=ok, passed=passed, failed=failed,
-                              levels=self._levels_payload())
+                              levels=self._levels_payload(), setups=self._setups_payload())
             if self.sig.ready() and self._refill_from is None:
                 es = self.sig.evaluate(now, self.price or b.c)
                 if es:
@@ -697,6 +705,19 @@ class Engine:
     def _levels_payload(self) -> list:
         px = self.price or 0
         return [{"px": p, "name": n} for p, n in self.levels.all(px, self.vwap.value) if n != "$5 round" and abs(p - px) < 8]
+
+    def _observe(self, what: str, *args):
+        """A call to the show-and-log-only tracker. It must never cost a trade: an error is logged once, returns None."""
+        try:
+            return getattr(self.setups, what)(*args)
+        except Exception as ex:
+            if not self._setups_failed:
+                self._setups_failed = True
+                log.warning("momentum break / FVG tracker failed (display and tags only; trading is unaffected): %r", ex)
+            return None
+
+    def _setups_payload(self) -> dict:
+        return self._observe("state") or {"mb": [], "fvg": []}
 
     # ------------------------------------------------------------------ entries
     async def enter(self, es) -> None:
@@ -787,6 +808,7 @@ class Engine:
             pos.last_quote_ts = max(pos.last_quote_ts, self.feed.now())   # a slow entry can't trip the watchdog (M9)
             pos.mark, pos.bid, pos.ask = q.mark, q.bid, q.ask
             pos.crew = crew_fx
+            pos.setups = self._observe("tag", now, spot)
             pos.fees += self.cfg["sizing"]["fee_per_contract"] * res.filled_qty
             self.risk.on_realized(-pos.fees)           # the entry fee counts toward today's P&L, as the exit fee does
             pos.fills.append({"ts": now, "side": "buy", "qty": res.filled_qty, "px": res.avg_price, "why": "entry"})
@@ -1061,6 +1083,7 @@ class Engine:
             "bars": {tf: list(q) for tf, q in self.bars.items()},
             "signal": {"snap": self.sig.snapshot(), **dict(zip(("ok", "passed", "failed"), self.sig.check(now)))},
             "levels": self._levels_payload() if self.price else [],
+            "setups": self._setups_payload(),
             "positions": [{"pos": p.to_dict(), "targets": pl.targets()} for p, pl in self.open],
             "closed": [p.to_dict() for p in self.closed],
             "skips": list(self.skips),

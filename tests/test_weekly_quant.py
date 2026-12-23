@@ -168,6 +168,31 @@ def test_l2_split_groups_by_would_block():
     assert s["would_block"]["n"] == 1 and s["no_l2"]["n"] == 1
 
 
+# ---------------------------------------------------------------- momentum breaks and FVGs at entry (logged only)
+
+def test_setups_split_compares_entries_with_and_without_each_signal():
+    trades = [{"pnl_taker": 30, "setups": {"mb": True, "fvg": True}}, {"pnl_taker": -10, "setups": {"mb": True, "fvg": False}},
+              {"pnl_taker": -20, "setups": {"mb": False, "fvg": False}}, {"pnl_taker": 99, "setups": None}, {"pnl_taker": 99}]
+    s = wq.setups_split(trades)
+    assert s["tagged"] == 3                                       # trades from before the tags are left out
+    assert s["mb"] == {"n": 2, "mean": 10, "win_rate": 0.5} and s["no_mb"] == {"n": 1, "mean": -20, "win_rate": 0.0}
+    assert s["fvg"] == {"n": 1, "mean": 30, "win_rate": 1.0} and s["no_fvg"]["n"] == 2 and s["no_fvg"]["mean"] == -15
+
+
+def test_the_report_shows_the_signals_once_entries_are_tagged(db):
+    p, c = db
+    add(c, "A", "2026-09-28", 50.0)
+    c.commit()
+    assert "Momentum break" not in wq.render_markdown(wq.build_report(p, date(2026, 10, 2)))      # a journal without the column
+    c.execute("ALTER TABLE trades ADD COLUMN setups TEXT")
+    add(c, "A", "2026-09-29", -20.0)
+    c.execute("UPDATE trades SET setups=? WHERE session='2026-09-29'", (json.dumps({"mb": True, "fvg": False}),))
+    c.commit()
+    md = wq.render_markdown(wq.build_report(p, date(2026, 10, 2)))
+    line, = [x for x in md.splitlines() if "Momentum break" in x]
+    assert "1 tagged entry" in line and "anecdote" in line and "with a break 1 (win 100%" not in line
+
+
 # ---------------------------------------------------------------- promotion gates
 
 def _trades(book, n, pnl, sessions):
