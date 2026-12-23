@@ -489,3 +489,76 @@ def test_build_is_paper_only_idle_in_sim_and_only_reviews_in_shadow():
         build_m(eng, cfg, rh=rh, provider="alpaca")
     cfg["books"]["M_month_end"]["enabled"] = False
     assert build_m(eng, cfg, rh=rh, provider="alpaca") is None
+
+
+# ------------------------------------------------------------------ report
+from agentdesk.books.m_report import build_m_report, dividends_inside, format_m_report    # noqa: E402
+
+
+def _month(j, month, buy, sell, entry, exit_, close_buy, close_sell, **meta):
+    p = M.SharePosition("TLT", 62, entry, et(buy, 15, 58), risk=250.0, status="closed", closed_ts=et(sell, 15, 58),
+                        meta={"month": month, "buy": str(buy), "sell": str(sell), "close_buy": close_buy,
+                              "close_sell": close_sell, **meta})
+    p.realized, p.mark, p.exit_reason = (exit_ - entry) * 62, exit_, "month end"
+    p.fills = [{"ts": 1, "side": "buy", "qty": 62, "px": entry, "why": "month end"},
+               {"ts": 2, "side": "sell", "qty": 62, "px": exit_, "why": "month end"}]
+    j.save(month, "closed", p, 0.0)
+
+
+def _report_journal():
+    h, _, _ = make(start=False)
+    _month(h.j, "2026-12", BUY, SELL, 80.00, 81.00, 79.98, 81.03)
+    _month(h.j, "2027-01", date(2027, 1, 22), date(2027, 1, 29), 82.00, 81.00, 82.00, 81.01, buy_booked=True)
+    h.j.save("2027-02", "skipped", None, 0.0, "paused")
+    return h.j
+
+
+def test_report_subtracts_cash_interest_and_scores_live_fills_only():
+    r = build_m_report(_report_journal(), 0.0433)
+    dec, jan = r["months"]
+    assert dec["pnl"] == pytest.approx(62) and dec["interest"] == pytest.approx(80 * 62 * 0.0433 * 8 / 365)
+    assert dec["after_cash"] == pytest.approx(dec["pnl"] - dec["interest"])
+    assert r["pnl"] == pytest.approx(0) and r["wins"] == 1
+    # Dec bought 2 cents above the close and sold 3 below; January's buy was booked, so only its sell counts
+    want = [0.02 / 79.98 * 1e4, 0.03 / 81.03 * 1e4, 0.01 / 81.01 * 1e4]
+    assert r["gap_bp"] == pytest.approx(sum(want) / 3) and r["live_fills"] == 3 and r["booked"] == 1
+    text = format_m_report(r)
+    assert "buy booked" in text and "2027-02  no trade: paused" in text and "2 months" in text
+
+
+def test_report_on_an_empty_journal_says_so():
+    h, _, _ = make(start=False)
+    assert "no closed months yet" in format_m_report(build_m_report(h.j, 0.0433)).lower()
+
+
+def test_report_shows_an_open_month():
+    h, eng, d = held()
+    assert "2026-12  open" in format_m_report(build_m_report(h.j, 0.0433))
+
+
+def test_a_distribution_inside_the_window_is_flagged():
+    # the buyer at the close of an ex-date doesn't get it; a holder over the ex-date does
+    r = build_m_report(_report_journal(), 0.0433, [date(2026, 12, 28), date(2027, 1, 22), date(2027, 2, 1)])
+    assert [m["ex_dividend"] for m in r["months"]] == ["2026-12-28", None]
+    assert "distribution on 2026-12-28 not counted" in format_m_report(r)
+    assert dividends_inside([date(2026, 12, 31)], BUY, SELL) == date(2026, 12, 31)
+    assert "not checked" in format_m_report(build_m_report(_report_journal(), 0.0433, None))
+
+
+def test_ex_dates_come_from_alpaca_by_symbol(monkeypatch):
+    from agentdesk.books.m_report import fetch_ex_dates
+    monkeypatch.setenv("ALPACA_API_KEY_ID", "k")
+    monkeypatch.setenv("ALPACA_API_SECRET_KEY", "s")
+    seen = {}
+
+    class Http:
+        def get(self, url, **kw):
+            seen.update(kw["params"], url=url)
+
+            class R:
+                raise_for_status = staticmethod(lambda: None)
+                json = staticmethod(lambda: {"corporate_actions": {"cash_dividends": [
+                    {"symbol": "TLT", "rate": 0.3, "ex_date": "2027-01-04", "process_date": "2027-01-08"}]}})
+            return R()
+    assert fetch_ex_dates("TLT", date(2026, 12, 1), date(2027, 1, 5), Http()) == [date(2027, 1, 4)]
+    assert seen["types"] == "cash_dividend" and seen["end"] == "2027-02-19"

@@ -149,7 +149,7 @@ def test_legacy_book_f_rows_report_as_f1(db):
     add(c, "F2", "2026-09-30", 40.0)
     c.commit()
     assert [r["book"] for r in wq.load_trades(p)] == ["F1", "F1", "F2"]
-    assert wq.BOOKS["F1"] and wq.BOOKS["F2"]
+    assert wq.BOOKS["F1"] and wq.BOOKS["F2"] and wq.BOOKS["M"]
 
 
 def test_week_bounds():

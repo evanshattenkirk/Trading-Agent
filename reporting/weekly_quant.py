@@ -56,6 +56,7 @@ BOOKS = {
     "F1": "Stocks in play, long shares",
     "F2": "Single-name call/put debit spreads",
     "G": "SPY 0DTE/1DTE call calendar",
+    "M": "Month-end Treasuries (TLT)",
 }
 LEGACY_BOOKS = {"F": "F1"}     # book F became F1 on 2026-09-29
 
