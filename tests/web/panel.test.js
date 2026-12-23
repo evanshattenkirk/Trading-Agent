@@ -133,11 +133,17 @@ test('shares and older saved sessions, which carry nothing over, count as before
   assert.strictEqual(P.bookToday('E', [{ book: 'E', day_pnl: 0 }], [{ book: 'E', unrealized: -9, fees: 1 }]), -10);
 });
 
-test('a new session keeps the positions E and F2 hold overnight, their day starting at zero', () => {
+test('a new session keeps the positions E, F2 and M hold overnight, their day starting at zero', () => {
   const m = P.heldOvernight(new Map([['e1', { id: 'e1', book: 'E', total_pnl: -30 }], ['b1', { id: 'b1', book: 'B', total_pnl: 4 }],
-    ['s1', { id: 's1', book: 'F2', total_pnl: 12, carried: 3 }]]));
-  assert.deepStrictEqual([...m.keys()], ['e1', 's1']);
+    ['s1', { id: 's1', book: 'F2', total_pnl: 12, carried: 3 }], ['m1', { id: 'm1', book: 'M', total_pnl: 9 }]]));
+  assert.deepStrictEqual([...m.keys()], ['e1', 's1', 'm1']);
   assert.deepStrictEqual([m.get('e1').carried, m.get('s1').carried], [-30, 12]);
+});
+
+test('an open reads as shares bought for book M and as a debit or credit for the option books', () => {
+  assert.strictEqual(P.openedText({ book: 'M', qty: 62, symbol: 'TLT', contract: '62 sh TLT', entry: 80.018 }), 'Book M bought 62 shares of TLT at 80.02');
+  assert.strictEqual(P.openedText({ book: 'E', qty: 1, contract: 'XYZ straddle', entry: 4.5, credit: false }), 'Book E opened 1× XYZ straddle for 4.50 debit');
+  assert.ok(P.isShares({ book: 'M' }) && P.isShares({ book: 'F1' }) && !P.isShares({ book: 'E' }));
 });
 
 test('the halt note says what stops and for how long', () => {

@@ -222,3 +222,8 @@ after 6J costs (t +3.14), but 2021 on is +0.42 bp (t +0.40) and 2023 on is -1.64
 ## Tests
 
     python -m pytest -q research/tests      # pyarrow is needed for the parquet tests (requirements.lock has it)
+
+## Round 8: slow strategies on ETFs
+
+    python research/round8.py --fetch      # Yahoo daily bars (free, no key), then the run below
+    python research/round8.py              # R1, M1, T1 and the foreign-bond replication -> round8_results.json (round8.md)
