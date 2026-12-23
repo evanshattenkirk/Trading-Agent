@@ -81,3 +81,18 @@ strategy and is debugged before the fresh period is read.
 R1: threshold and calendar parts alone; TLT for IEF; IWM for SPY; uncapped; the later reversal day; cost 0 and 3 bp;
 without Sep 2008-Mar 2009, Mar 2020 and Apr 2025; 1988-1997 placebo (expected: nothing); by year. M1: IEF; 3 and 4 days; the
 other days of the month. T1: 6-month signal; against SPY. All: Sharpe, worst drawdown, $10,000 account results, correlations.
+
+## Amendment 1 (2026-12-23, after the first run, before any foreign price was downloaded)
+
+The first run gave R1 FAIL, T1 FAIL and M1 PAPER. M1 cleared the PAPER line narrowly (fresh mean 21.6 bp against 20.9
+needed), so it gets a replication on data neither the paper nor I have looked at. **This can only take M1 down.**
+
+- **M1-X, other countries' government bonds, local currency:** UK `IGLT.L`, Germany 10.5+ years `EXX6.DE`, Canada
+  `XGB.TO`, Australia `VGB.AX`; Yahoo adjusted closes, each fund's whole history. Bond index funds there extend duration
+  at month-end too, so a flow effect should show up; a quirk of TLT should not.
+- **Statistic:** each month and fund, the mean daily return of the last five sessions minus the mean of the month's
+  other sessions; averaged over the funds available; t on the monthly series (smaller of plain and Newey-West, 1 lag).
+  Days with a move above 5% are treated as data errors and dropped.
+- **Line:** M1 keeps PAPER only if this average is positive with t >= 2.0 over the full history and positive from 2019-12.
+- **Also reported:** the same statistic on a par 10-year note repriced from `^TNX` for 1962-1989, before the paper's
+  sample; and Robinhood's closes against Yahoo's for SPY, IEF and TLT.
