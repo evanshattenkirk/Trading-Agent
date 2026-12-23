@@ -255,6 +255,7 @@ def load_trades(path, modes=("paper", "shadow")) -> list[dict]:
         d["fills"] = _loads(d.get("fills")) or []
         d["l2"] = _loads(d.get("l2"))
         d["crew"] = _loads(d.get("crew"))
+        d["setups"] = _loads(d.get("setups"))
         d["pnl"] = float(d.get("pnl") or 0.0)
         out.append(d)
     return out
@@ -367,6 +368,28 @@ def l2_split(trades: list) -> dict:
     else:
         out["welch_t"] = None
     return out
+
+
+def setups_split(trades: list) -> dict:
+    """Book A's entries with and without an active momentum break or FVG (agentdesk/setups.py): shown and logged only,
+    at taker prices. Trades from before the tags (2026-12-23) are left out."""
+    tagged = [t for t in trades if isinstance(t.get("setups"), dict)]
+
+    def group(key, on):
+        v = [t["pnl_taker"] for t in tagged if bool(t["setups"].get(key)) is on]
+        return {"n": len(v), "mean": sum(v) / len(v) if v else None,
+                "win_rate": sum(1 for x in v if x > 0) / len(v) if v else None}
+    return {"tagged": len(tagged), "mb": group("mb", True), "no_mb": group("mb", False),
+            "fvg": group("fvg", True), "no_fvg": group("fvg", False)}
+
+
+def _setups_line(s: dict) -> str:
+    def g(k):
+        x = s[k]
+        return f"{x['n']} (win {x['win_rate']:.0%}, mean {_usd(x['mean'])})" if x["n"] else "0"
+    return (f"- Momentum break / FVG at entry (logged only, never traded on; {s['tagged']} tagged "
+            f"entr{'y' if s['tagged'] == 1 else 'ies'}, at taker): with a break {g('mb')}, without {g('no_mb')}; with an FVG "
+            f"{g('fvg')}, without {g('no_fvg')}." + (" Under 50 entries: anecdote." if s["tagged"] < 50 else ""))
 
 
 def _order_state_flags(trades: list) -> list:
@@ -586,6 +609,7 @@ def _book_block(trades: list) -> dict:
         "fills_priced": sum(t["priced"] for t in trades),
         "fills_unpriced": sum(t["unpriced"] for t in trades),
         "l2": l2_split(trades),
+        "setups": setups_split(trades),
         "halt_closed": trade_stats([t["pnl_taker"] for t in trades if _closed_by_halt(t)]),
         "by_rule": trade_stats([t["pnl_taker"] for t in trades if not _closed_by_halt(t)]),
         "exit_reasons": _counts(t.get("exit_reason") or "?" for t in trades),
@@ -869,6 +893,8 @@ def _book_section(b: str, r: dict) -> list:
         L.append(f"- L2 split (observe mode): pass {l2['pass']['n']} trades, mean {_usd(l2['pass']['mean'])}; "
                  f"would block {l2['would_block']['n']}, mean {_usd(l2['would_block']['mean'])}; "
                  f"Welch t {_m(l2['welch_t'], 2)}. Enforce only if this separates winners from losers after ~50 trades.")
+    if cd["setups"]["tagged"]:
+        L.append(_setups_line(cd["setups"]))
     L.append("- Exits: " + ", ".join(f"{k} {v}" for k, v in list(cd["exit_reasons"].items())[:6]) + ".")
     h, k = cd["halt_closed"], cd["by_rule"]
     if h["n"]:
