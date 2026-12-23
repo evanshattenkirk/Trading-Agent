@@ -1,0 +1,170 @@
+{
+ "A": {
+  "mid1": {
+   "all": {
+    "sessions": 2864,
+    "trades": 6745,
+    "mean_day": 4.14,
+    "t": 1.35,
+    "per_trade": 1.76
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 5027,
+    "mean_day": 7.85,
+    "t": 2.18,
+    "per_trade": 3.19
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 1718,
+    "mean_day": -5.12,
+    "t": -0.89,
+    "per_trade": -2.44
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 2864,
+    "trades": 6745,
+    "mean_day": 3.82,
+    "t": 1.25,
+    "per_trade": 1.62
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 5027,
+    "mean_day": 7.47,
+    "t": 2.07,
+    "per_trade": 3.04
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 1718,
+    "mean_day": -5.31,
+    "t": -0.92,
+    "per_trade": -2.53
+   }
+  }
+ },
+ "A+FVG": {
+  "mid1": {
+   "all": {
+    "sessions": 2864,
+    "trades": 3415,
+    "mean_day": 0.91,
+    "t": 0.42,
+    "per_trade": 0.77,
+    "vs_A_day": -3.23,
+    "vs_A_t": -1.46
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 2417,
+    "mean_day": 1.97,
+    "t": 0.78,
+    "per_trade": 1.67,
+    "vs_A_day": -5.87,
+    "vs_A_t": -2.19
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 998,
+    "mean_day": -1.74,
+    "t": -0.41,
+    "per_trade": -1.42,
+    "vs_A_day": 3.38,
+    "vs_A_t": 0.87
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 2864,
+    "trades": 3415,
+    "mean_day": 0.78,
+    "t": 0.36,
+    "per_trade": 0.66,
+    "vs_A_day": -3.04,
+    "vs_A_t": -1.38
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 2417,
+    "mean_day": 1.82,
+    "t": 0.72,
+    "per_trade": 1.54,
+    "vs_A_day": -5.65,
+    "vs_A_t": -2.11
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 998,
+    "mean_day": -1.82,
+    "t": -0.43,
+    "per_trade": -1.49,
+    "vs_A_day": 3.49,
+    "vs_A_t": 0.9
+   }
+  }
+ },
+ "A+MB": {
+  "mid1": {
+   "all": {
+    "sessions": 2864,
+    "trades": 1118,
+    "mean_day": -1.67,
+    "t": -1.35,
+    "per_trade": -4.28,
+    "vs_A_day": -5.81,
+    "vs_A_t": -2.02
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 809,
+    "mean_day": -1.55,
+    "t": -1.07,
+    "per_trade": -3.93,
+    "vs_A_day": -9.4,
+    "vs_A_t": -2.75
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 309,
+    "mean_day": -1.97,
+    "t": -0.83,
+    "per_trade": -5.22,
+    "vs_A_day": 3.15,
+    "vs_A_t": 0.59
+   }
+  },
+  "taker": {
+   "all": {
+    "sessions": 2864,
+    "trades": 1118,
+    "mean_day": -1.71,
+    "t": -1.38,
+    "per_trade": -4.39,
+    "vs_A_day": -5.54,
+    "vs_A_t": -1.92
+   },
+   "2005-14": {
+    "sessions": 2046,
+    "trades": 809,
+    "mean_day": -1.6,
+    "t": -1.1,
+    "per_trade": -4.06,
+    "vs_A_day": -9.07,
+    "vs_A_t": -2.66
+   },
+   "2015-20": {
+    "sessions": 818,
+    "trades": 309,
+    "mean_day": -1.99,
+    "t": -0.84,
+    "per_trade": -5.27,
+    "vs_A_day": 3.31,
+    "vs_A_t": 0.62
+   }
+  }
+ }
+}

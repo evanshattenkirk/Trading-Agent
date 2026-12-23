@@ -1,7 +1,7 @@
 # Book M (month-end Treasuries): design
 
-Date: 2026-12-23. **Status: waiting for Evan's approval.** Evan chose "Build it, $5,000 in paper" on 2026-12-23.
-Nothing is built until this page is approved. Evidence: `research/round8.md`, test M1 (graded PAPER: worth paper
+Date: 2026-12-23. **Status: approved by Evan, 2026-12-23** ("Build it, fill in missed trades"). Evan chose "Build it, $5,000 in paper" on 2026-12-23.
+Evidence: `research/round8.md`, test M1 (graded PAPER: worth paper
 trading, not proven).
 
 **Why build it:** to see whether the month-end effect still pays, and how close a real order near the close gets to the
