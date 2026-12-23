@@ -273,6 +273,14 @@ class RobinhoodEquityData:
             self._write(path, cached)
         return {s: [{**b, "d": date.fromisoformat(b["d"])} for b in bs] for s, bs in cached.items() if s in symbols and bs}
 
+    async def closes(self, symbol: str, start: date, end: date) -> dict[date, float]:
+        """Official daily closes from start to end (book M). Not cached: a bar that isn't out yet is asked for again."""
+        data = await self._call("get_equity_historicals", {"symbols": [symbol], "start_time": f"{start}T00:00:00Z",
+                                                           "end_time": f"{end}T23:59:59Z", "interval": "day",
+                                                           "bounds": "regular"})
+        return {date.fromisoformat(b["begins_at"][:10]): float(b["close_price"])
+                for b in _parse_bars(data, [symbol]).get(symbol, []) if b.get("close_price") is not None}
+
     async def tradable(self, symbols: list[str]) -> set[str]:
         ok = set()
         for grp in _chunks(symbols, 10):
