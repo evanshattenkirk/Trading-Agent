@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from ..clock import session_date
+
 DIVIDENDS = "https://data.alpaca.markets/v1/corporate-actions"
 
 
@@ -45,7 +47,7 @@ def build_m_report(j, cash_yield: float, ex_dates: list | None = None) -> dict:
         p = r["pos"]
         if r["status"] != "closed" or p is None:
             continue
-        buy, sell = date.fromisoformat(p.meta["buy"]), date.fromisoformat(p.meta["sell"])
+        buy, sell = session_date(p.opened_ts), session_date(p.closed_ts)       # not the plan: a kill sells early
         pnl, cost = p.realized - p.fees, p.entry * p.qty_initial
         interest = cost * cash_yield * (sell - buy).days / 365
         ex = dividends_inside(ex_dates or [], buy, sell)

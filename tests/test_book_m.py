@@ -370,6 +370,26 @@ def test_a_blocked_month_is_skipped_and_never_filled_in(block, word):
         assert not h2.book.open and not h2.e.journal.trades()
 
 
+def test_a_block_counts_even_while_quotes_are_down():
+    h, eng, d = make()
+    d.down = True
+    _pause(h)
+    tick(h, et(BUY, 15, 58))
+    assert h.j.get("2026-12")["status"] == "skipped"
+
+
+def test_a_robinhood_sign_out_is_an_outage_not_a_block():
+    h, eng, d = make()
+    d.down, eng.rh_signed_out = True, "Robinhood sign-in expired"
+    eng.risk.halt(eng.rh_signed_out, sticky=False)
+    tick(h, et(BUY, 15, 58))
+    assert h.j.rows() == []                                          # filled in once Evan has signed in and restarted
+    d.down, d.px = False, {BUY: 80.0}
+    h2, _, _ = restart(h, EVE)
+    tick(h2, et(EVE, 8, 0))
+    assert h2.book.open and h2.book.open[0].meta["buy_booked"]
+
+
 def _lost(h, month, pnl):
     p = M.SharePosition("TLT", 62, 80.0, et(BUY, 15, 58), risk=250.0, status="closed")
     p.realized = pnl
@@ -448,6 +468,17 @@ def test_a_failed_trade_write_keeps_the_position_and_three_halt_book_m_only():
     assert not h.book.open and len(eng.journal.trades()) == 1
 
 
+def test_a_failed_row_write_never_records_the_trade_twice():
+    h, eng, d = held()
+    eng.journal.db.execute("CREATE TRIGGER no_close BEFORE INSERT ON m_positions WHEN NEW.status='closed' "
+                           "BEGIN SELECT RAISE(ABORT, 'disk full (test)'); END")
+    tick(h, et(SELL, 15, 58), 81.0, 81.01)
+    assert h.book.open and eng.journal.trades() == []
+    eng.journal.db.execute("DROP TRIGGER no_close")
+    tick(h, et(SELL, 15, 58, 5), 81.0, 81.01)
+    assert not h.book.open and len(eng.journal.trades()) == 1 and h.j.get("2026-12")["status"] == "closed"
+
+
 def test_an_unreadable_row_halts_the_book():
     h, eng, d = make(start=False)
     h.j.db.execute("INSERT INTO m_positions VALUES ('2026-12','open','',1.0,'{broken')")
@@ -524,6 +555,15 @@ def test_report_subtracts_cash_interest_and_scores_live_fills_only():
     assert r["gap_bp"] == pytest.approx(sum(want) / 3) and r["live_fills"] == 3 and r["booked"] == 1
     text = format_m_report(r)
     assert "buy booked" in text and "2027-02  no trade: paused" in text and "2 months" in text
+
+
+def test_report_charges_an_early_exit_only_for_the_days_it_was_held():
+    h, eng, d = held()
+    eng.feed.t = et(EVE, 10, 0)
+    d.set(79.0, 79.01, eng.feed.t)
+    asyncio.run(h.kill(eng.feed.t))
+    [m] = build_m_report(h.j, 0.0433, [date(2026, 12, 28)])["months"]
+    assert m["interest"] == pytest.approx(80.018 * 62 * 0.0433 / 365) and m["ex_dividend"] is None
 
 
 def test_report_on_an_empty_journal_says_so():

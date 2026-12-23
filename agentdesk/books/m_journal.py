@@ -24,10 +24,13 @@ class MJournal:
         self.db = db
         self.db.executescript(SCHEMA)
 
-    def save(self, month: str, status: str, pos: SharePosition | None, now: float, reason: str = "") -> None:
+    def save(self, month: str, status: str, pos: SharePosition | None, now: float, reason: str = "",
+             commit: bool = True) -> None:
+        """commit=False leaves the row in the open transaction, for the caller to commit with another write."""
         self.db.execute("INSERT OR REPLACE INTO m_positions VALUES (?,?,?,?,?)",
                         (month, status, reason, now, json.dumps(asdict(pos)) if pos else None))
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
     def rows(self, since: str | None = None) -> list[dict]:
         """Every month's row, oldest first; `pos` is the position, or None (skipped, or unreadable: `bad`)."""

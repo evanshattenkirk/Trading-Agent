@@ -224,9 +224,9 @@ class MHost:
             self._log(now, "info", f"book M: {what} back")
 
     # ------------------------------------------------------------ orders
-    def _gate(self, cost: float) -> str | None:
-        """Why no new trade may open now, or None."""
-        st = self.e.risk.st
+    def _gate(self) -> str | None:
+        """Why no new trade may open now, or None. Needs no quote: the stake is the most a trade can cost."""
+        st, cost = self.e.risk.st, float(self.c["stake"])
         if self.e.risk.account_halted():
             return f"halted: {st.halt_reason}"
         if st.paused:
@@ -243,12 +243,17 @@ class MHost:
         return f"buying power ${eq - others:.0f} below the ${cost:.0f} cost" if eq - others < cost else None
 
     async def _buy(self, w: M.Window, now: float) -> None:
+        if getattr(self.e, "rh_signed_out", None):      # halts the account, but it is an outage: booked after sign-in
+            self._read_failed(now, "quotes", self.e.rh_signed_out)
+            return
+        why = self._gate()                              # before the quote: a block counts while quotes are down too
+        if why:
+            return self._skip_month(w.month, why, now)
         if not await self._read_quote(now):
             return
         qty = M.shares_for(float(self.c["stake"]), M.booked_px(self.q.ask, "buy", self.slip))
-        why = self._gate(qty * self.q.ask) if qty else f"${self.c['stake']} buys no whole share at {self.q.ask:.2f}"
-        if why:
-            return self._skip_month(w.month, why, now)
+        if not qty:
+            return self._skip_month(w.month, f"${self.c['stake']} buys no whole share at {self.q.ask:.2f}", now)
         limit = math.ceil(self.q.ask * (1 + LIMIT_PCT) * 100) / 100
         res = await self.broker.buy(self.sym, qty, limit, self.q.ask, now)
         self._order_event(now, "buy", qty, limit, res, "month end")
@@ -301,8 +306,12 @@ class MHost:
         done.meta.update(meta)
         done.exiting = False
         day, net = session_date(closed_ts), done.realized - done.fees
-        self.e.journal.record_trade(str(day), self.e.mode, done, book=M.BOOK)
-        self.j.save(done.meta["month"], "closed", done, now)
+        try:            # one transaction (record_trade commits both), so a retry can't write the trade twice
+            self.j.save(done.meta["month"], "closed", done, now, commit=False)
+            self.e.journal.record_trade(str(day), self.e.mode, done, book=M.BOOK)
+        except Exception:
+            self.j.db.rollback()
+            raise
         self._exit_tries = 0
         if day == self.day:
             self.book.on_close(done, net)
@@ -379,7 +388,7 @@ class MHost:
             c = px[w.buy]
             entry = M.booked_px(c, "buy", self.slip)
             qty = M.shares_for(float(self.c["stake"]), entry)
-            why = f"${self.c['stake']} buys no whole share at {c:.2f}" if not qty else None if ended else self._gate(qty * entry)
+            why = f"${self.c['stake']} buys no whole share at {c:.2f}" if not qty else None if ended else self._gate()
             if why:
                 return self._skip_month(w.month, why, now)
             p = self._position(w, qty, entry, self._ts(w.buy))
