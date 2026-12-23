@@ -46,6 +46,7 @@ All books run side by side on one paper account: $10,000 balance, $2,500 cap on 
 | **F1** | Stocks in play: opening-range breakout on high relative volume, long shares, now across all liquid US stocks with a stop at the opening-range low | Paper | The large-cap version fails its 2016–2026 replication (PF 0.66, t −10.5, `research/strategy_f_intraday.md`); the v2 rules are pre-registered (`research/strategy_f1_prereg.md`) and wait for the broad-universe backtest |
 | **F2** | Single-name debit spreads: call spreads on F1-style breakouts, put spreads fading high-volume up days; held up to 3 days | Paper | Puts rest on the one significant effect in F's research (high-volume up days reverse next day, t −3.9 on S&P names). On 2,900 stocks that study never saw, the same reversal is weaker and fails its bar (t 2.30, PF 1.03, test X3 in `research/round5.md`). Calls are the weaker-evidence leg. No single-name option history yet (`research/strategy_f2_prereg.md`) |
 | **G** | 0DTE/1DTE SPY ATM call calendar at 09:00 CT | **Disabled in config** (`enabled: false`, PR #48, 2026-10-06; code and tests kept) | Passed on modeled prices, then **failed its real-quote kill rule**: −3.29% of the debit a trade at mid −1¢ (t −5.40, PF 0.76, 1,882 trades), every year 2022–2026 negative (`research/strategies_new_quotes_report.md`) |
+| **M** | Long TLT (20+ year Treasury ETF) for each month's last five sessions, $5,000 in whole shares, no stop | Paper | **The only paper-grade result so far, and small.** +36 bp a month over cash since 2002 (t 3.88), +21.6 bp since December 2019 (t 1.12); the same effect shows in UK, German, Canadian and Australian bond funds. It lost 3% over the last 12 months (`research/round8.md`) |
 
 A bearish-puts mirror of C is built but disabled until a pre-registered filter passes out of sample.
 
@@ -87,7 +88,7 @@ Each study fixed its rules and its pass bar before the run, and none were change
                                              exit plan: stop / scale / trail / cross-back / flatten
 ```
 
-Books B–G run from one-line hooks in the engine through `books/host.py` (B, C, D, G), `books/e_host.py` (E), `books/f_host.py` (F1) and `books/f2_host.py` (F2), joined by `books/group.py` and sharing one risk account. The dashboard is a FastAPI app that streams engine events over a websocket.
+Books B–G and M run from one-line hooks in the engine through `books/host.py` (B, C, D, G), `books/e_host.py` (E), `books/f_host.py` (F1), `books/f2_host.py` (F2) and `books/m_host.py` (M), joined by `books/group.py` and sharing one risk account. The dashboard is a FastAPI app that streams engine events over a websocket.
 
 **Stack:** Python 3.12 (`requirements.lock` pins every package), asyncio, FastAPI, uvicorn and websockets, httpx, pandas and numpy, the `mcp` client, the Anthropic SDK (Claude Sonnet for desk briefs, Haiku for notes and roundtables, with web search), SQLite for the journal, vanilla JavaScript with TradingView Lightweight Charts and a canvas pixel office, and pytest. Data: Alpaca (IEX, or SIP on the paid plan), Robinhood MCP for option quotes and Level 2, and ThetaData for historical option quotes in research.
 
@@ -249,6 +250,8 @@ Book E buys the implied-volatility run-up into an earnings report and always sel
 
 `python -m agentdesk f-report` shows both books' paper records. `research/strategy_f_intraday.py` is the original replication backtest; `--universe broad` runs F1 v2. F2's backtest on real option quotes (`research/f2_real_quotes.py`) is ready to run once single-name option history is bought (`research/README.md`).
 
+`python -m agentdesk m-report` shows book M month by month, before and after the interest the cash would have earned, and which trades were booked from the official close because the engine was off.
+
 ## Running it every day (macOS)
 
 Four per-user LaunchAgents run the desk on the owner's Mac, each from a copy of the code pinned at install time, so later edits to the checkout don't change what runs:
@@ -293,7 +296,7 @@ agentdesk/   engine.py strategy.py indicators.py bars.py strikes.py levels.py ex
              feeds/     sim, alpaca, massive, prints (bad-print filter), f_data
              books/     host, account, group, fills, plus one module per book (iron_fly, orb_bull_put,
                         iron_condor, call_calendar, e_host / earnings_iv, f_host / f_stocks_in_play (F1),
-                        f2_host / f2_spreads (F2))
+                        f2_host / f2_spreads (F2), m_host / month_end (M))
              recorder.py iv_recorder.py l2.py backtest.py journal.py
 reporting/   weekly_quant.py: per-book weekly report and promotion gates
 research/    pre-registered strategy studies, real-quote replays, IEX vs SIP comparison (research/README.md)

@@ -95,8 +95,13 @@
       .reduce((a, p) => a + (p.total_pnl ?? (p.unrealized || 0) - (p.fees || 0)) - (p.carried || 0), 0);
   }
 
-  // At a new session day only E and F2 still hold something; their day starts from here.
-  const heldOvernight = (combos) => new Map([...combos].filter(([, p]) => p.book === 'E' || p.book === 'F2')
+  // Books that hold whole shares (F: journal rows from before F1), and how an opening reads in the feed.
+  const isShares = (p) => p.book === 'F1' || p.book === 'F' || p.book === 'M';
+  const openedText = (p) => (isShares(p) ? `Book ${p.book} bought ${p.qty} shares of ${p.symbol} at ${Number(p.entry).toFixed(2)}`
+    : `Book ${p.book} opened ${p.qty}× ${p.contract} for ${Number(p.entry).toFixed(2)} ${p.credit ? 'credit' : 'debit'}`);
+
+  // At a new session day only E, F2 and M still hold something; their day starts from here.
+  const heldOvernight = (combos) => new Map([...combos].filter(([, p]) => ['E', 'F2', 'M'].includes(p.book))
     .map(([id, p]) => [id, { ...p, carried: p.total_pnl || 0 }]));
 
   // A sticky halt lasts the day, restart or not; a startup check or a sign-in halt clears with a restart.
@@ -107,7 +112,7 @@
       : `No book takes new entries ${until}.`;
   }
 
-  const api = { bookToday, heldOvernight, haltNote, riskTotals, liveBlackouts, onChart, openLabel, bar144, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
+  const api = { bookToday, isShares, openedText, heldOvernight, haltNote, riskTotals, liveBlackouts, onChart, openLabel, bar144, exitPlan, exitPlanText, rsiBand, isReviewConfig, recorderPill, managerPill };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AgentPanel = api;
 })(this);

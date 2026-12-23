@@ -214,6 +214,15 @@ books:
   # Book G = research candidate F3 (research/strategies_new_prereg.md, rules frozen; Evan approved paper 2026-09-28).
   # 0DTE/1DTE SPY ATM call calendar, Mon-Thu when the next session is tomorrow. Correlates 0.84 with D: one bet, compare side by side.
   G_call_calendar: {enabled: false, paper_only: true,  lots: 1, entry_ct: "09:00", entry_grace_min: 5, max_debit: 3.00, take_profit_pct: 0.25, stop_pct: 0.35, close_ct: "14:25"}
+  # Book M: long TLT for each month's last five sessions (research/round8.md, test M1; Evan approved the paper book on
+  # 2026-12-23, docs/superpowers/specs/2026-12-23-book-m-design.md). Buys at 15:58 ET five sessions before the month's
+  # last one, sells at 15:58 ET on the last one. No stop, target, filter or crew vote. A trade missed because the engine
+  # was off is booked from the official close. cap_risk counts toward the open-risk cap; at -pause_loss in total since
+  # loss_from it takes no new trade: to resume, set loss_from to the month it should start counting from again.
+  # cash_yield (13-week T-bill, 2026-12-22) is only for m-report's "after cash interest" column.
+  M_month_end:     {enabled: true, paper_only: true, symbol: TLT, stake: 5000, window_days: 5, first_month: "2026-12",
+                    order_et: "15:58", half_day_et: "12:58", slip_bp: 1.0, max_quote_age_s: 5, retry_sec: 5, poll_sec: 60,
+                    cap_risk: 250, pause_loss: 500, loss_from: "2026-12", cash_yield: 0.0433}
 
 calendar:
   # NYSE rules (research/nyse_calendar.py; tests/test_paper_session.py checks these lists against it through 2028).

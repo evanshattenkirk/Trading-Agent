@@ -255,7 +255,7 @@
         S.combos.set(e.pos.id, { ...(S.combos.get(e.pos.id) || {}), ...e.pos });
         if (e.event === 'open') {
           addComboMark(e.pos, e.ts, true); if (!S.bulk) drawMarkers();
-          feedPush(e.ts, 'buy', `Book ${e.pos.book} opened ${e.pos.qty}× ${e.pos.contract} for ${px(e.pos.entry)} ${e.pos.credit ? 'credit' : 'debit'}${e.size_note ? ' · ' + e.size_note : ''}`);
+          feedPush(e.ts, 'buy', `${P.openedText(e.pos)}${e.size_note ? ' · ' + e.size_note : ''}`);
         }
         mark('pos', 'office', 'header'); break;
       case 'book_closed':
@@ -305,7 +305,7 @@
   /* ------------------------------------------------------------------ books */
   const aOpenPnl = () => [...S.positions.values()].reduce((a, p) => a + (p.unrealized || 0), 0);
   const combosOf = (k) => [...S.combos.values()].filter((p) => p.book === k);
-  const isShares = (p) => p.book === 'F1' || p.book === 'F';     // F: journal rows from before F1
+  const isShares = P.isShares;
   const pnlPct = (p) => (p.pnl_pct != null ? Number(p.pnl_pct) : p.entry && p.mark != null ? (p.mark / p.entry - 1) * 100 : 0);
   const posName = (p) => (isShares(p) ? `${p.qty}× ${p.symbol}` : p.setup);
   function bookPnl(k) {
@@ -433,22 +433,26 @@
       ${p.meta?.plan ? `<p class="note">Exit plan${priced ? '' : ' (exits on SPY)'}: <b>${esc(p.meta.plan)}</b></p>` : ''}`;
   }
 
-  function renderShares(p) {        // book F: long whole shares, one card per name; the rest are listed underneath
+  function renderShares(p) {        // books F1 and M: long whole shares, one card per name; the rest are listed underneath
     const body = $('pos-body'), pill = $('pos-setup');
     const others = combosOf(p.book).filter((x) => x.id !== p.id);
     const pct = pnlPct(p);
+    const kv = (k, v, c = '') => `<div><span class="k">${k}</span><span class="v ${c}">${v}</span></div>`;
+    const terms = p.book === 'M'                        // no stop, so no R: what it cost and when it leaves
+      ? kv('Cost', '$' + Math.round(p.max_loss).toLocaleString('en-US')) + kv('Sells', esc(p.meta?.sell ?? '—')) + kv('Counts as risk', '$' + Math.round(p.risk))
+      : kv('Stop', px(p.stop), 'neg') + kv('Risk', money(-p.risk, 2)) + kv('R', p.r == null ? '—' : (p.r >= 0 ? '+' : '') + Number(p.r).toFixed(2), cls(p.r));
+    const rule = p.book === 'M' ? "Long shares, paper only. Held overnight with no stop; sells near the close of the month's last session."
+      : "Long shares, paper only. Exits at the stop or at the day's exit time.";
     pill.textContent = `Book ${p.book} · ${combosOf(p.book).length} open`; pill.className = 'pill acc';
     body.innerHTML = `
       <div class="pos-title"><span class="c">${esc(posName(p))}</span><span class="p ${cls(pct)}">${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%</span></div>
       <div class="kv">
         <div><span class="k">Entry</span><span class="v">${px(p.entry)}</span></div>
         <div><span class="k">Mark</span><span class="v">${px(p.mark)}</span></div>
-        <div><span class="k">Stop</span><span class="v neg">${px(p.stop)}</span></div>
-        <div><span class="k">Risk</span><span class="v">${money(-p.risk, 2)}</span></div>
-        <div><span class="k">R</span><span class="v ${cls(p.r)}">${p.r == null ? '—' : (p.r >= 0 ? '+' : '') + Number(p.r).toFixed(2)}</span></div>
+        ${terms}
         <div><span class="k">P&amp;L</span><span class="v ${cls(p.unrealized)}">${money(p.unrealized, 2)}</span></div>
       </div>
-      <p class="note">Long shares, paper only. Exits at the stop or at the day's exit time.</p>
+      <p class="note">${rule}</p>
       ${others.map((x) => `<p class="note">Also open: <b>${esc(posName(x))}</b> · <span class="${cls(x.unrealized)}">${money(x.unrealized, 2)}</span></p>`).join('')}`;
   }
 

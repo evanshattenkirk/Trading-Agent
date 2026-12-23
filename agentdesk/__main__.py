@@ -7,6 +7,7 @@
   python -m agentdesk record-demo --seed 21 --out demo.jsonl             record a sim day for the demo page
   python -m agentdesk record-quotes [--once|--status|--report|--probe]   standalone 0DTE quote recorder (read-only)
   python -m agentdesk f-report [--since YYYY-MM-DD]                      books F1 and F2 paper record
+  python -m agentdesk m-report                                           book M (month-end Treasuries), month by month
   python -m agentdesk iv-snapshot                                        book E's end-of-day ATM IV for the universe, now (read-only)
 """
 from __future__ import annotations
@@ -105,9 +106,11 @@ def build(cfg, mode: str, speed: float, seed: int, sim_day: str | None = None):
     from .books.f2_host import build_f2
     from .books.group import HostGroup
     from .books.e_host import build_e
+    from .books.m_host import build_m
     fhost = build_f(engine, cfg, rh=rh, mode=mode, provider=provider, feed=feed)
     group = HostGroup.of(host, fhost, build_e(engine, cfg, rh=rh, mode=mode, provider=provider, vix=vix),
-                         build_f2(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost))
+                         build_f2(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost),
+                         build_m(engine, cfg, rh=rh, mode=mode, provider=provider, fhost=fhost))
     engine.books = group if group.enabled else None
     engine.closers = [feed.close] + ([rh.close] if rh is not None else [])     # run on shutdown, each with a timeout
     if rh is not None:                         # an expired sign-in halts the engine; it never opens a browser
@@ -302,6 +305,24 @@ def cmd_record_quotes(args) -> None:
     asyncio.run(recorder.RecorderDaemon(cfg, interactive=args.once).run(once=args.once))   # --once is run by hand
 
 
+def cmd_m_report(args) -> None:
+    import sqlite3
+    from datetime import date
+    from .books.m_journal import MJournal
+    from .books.m_report import build_m_report, fetch_ex_dates, format_m_report
+    from .books.month_end import KEY
+    cfg = load_config(args.config)
+    c = cfg["books"][KEY]
+    j = MJournal(sqlite3.connect(str(expand(cfg["journal_path"]))))
+    ex = None
+    if any(r["status"] == "closed" for r in j.rows()):
+        try:
+            ex = fetch_ex_dates(str(c["symbol"]).upper(), date.fromisoformat(f"{c['first_month']}-01"), date.today())
+        except (Exception, SystemExit) as e:
+            print(f"(distribution dates unavailable: {type(e).__name__})")
+    print(format_m_report(build_m_report(j, float(c["cash_yield"]), ex)))
+
+
 def cmd_f_report(args) -> None:
     import sqlite3
     from .books.f2_journal import F2Journal
@@ -388,6 +409,9 @@ def main() -> None:
     fr = sub.add_parser("f-report", help="books F1 and F2 paper record: win rate, mean R, PF, t, splits, shadows")
     fr.add_argument("--since", default=None, help="YYYY-MM-DD")
     fr.set_defaults(fn=cmd_f_report)
+
+    mr = sub.add_parser("m-report", help="book M month by month: before and after cash interest, fills against the close")
+    mr.set_defaults(fn=cmd_m_report)
 
     fc = sub.add_parser("f-clear-stale", help="after checking the account: clear F paper positions left open by a crash")
     fc.add_argument("--all", action="store_true", help="also clear today's open rows")

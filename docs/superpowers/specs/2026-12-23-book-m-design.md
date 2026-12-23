@@ -40,7 +40,10 @@ closing price the backtest assumed. A live version would depend on both.
 
 `paper_only: true` is enforced as for the other books. The kill switch, an account-wide halt and the dashboard's Flatten
 button sell it. Book A's own halt and a stale SPY quote don't touch it. It is kept overnight and at shutdown, as E and F2
-are. Three errors in a row halt and sell this book only, as for F2, but a failed quote with no order due isn't an error.
+are. Three errors in a row halt and sell this book only, as for F2, but a failed quote or price
+read never counts as one, even when an order is due: it is retried until the close, and a trade it blocks is booked from
+the official close. (Clarified while building: otherwise three failed quotes at the sale would halt the book and close
+it at an old price.)
 
 ## 4. Approaches considered
 
@@ -65,7 +68,8 @@ are. Three errors in a row halt and sell this book only, as for F2, but a failed
 - Idle in the simulator, as F2 is.
 
 TLT's monthly distribution goes ex on the first session of the month, outside the trade. None has fallen inside the
-window since 2015. If one does, the report flags the month.
+window since 2015. If one does, the report flags the month (ex-dates come from Alpaca when `m-report` runs; without an
+answer it says they weren't checked).
 
 ## 6. Tests written first
 
