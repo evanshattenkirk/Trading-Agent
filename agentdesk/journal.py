@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS trades (
   qty INTEGER, entry REAL, opened_ts REAL, closed_ts REAL,
   realized REAL, fees REAL, pnl REAL, pnl_pct REAL, peak REAL,
   exit_reason TEXT, strike_reason TEXT, entry_reasons TEXT, fills TEXT, l2 TEXT,
-  book TEXT DEFAULT 'A', legs TEXT, max_loss REAL, crew TEXT
+  book TEXT DEFAULT 'A', legs TEXT, max_loss REAL, crew TEXT, setups TEXT
 );
 CREATE TABLE IF NOT EXISTS crew_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT, ts REAL, kind TEXT, book TEXT, detail TEXT
@@ -60,7 +60,7 @@ class Journal:
         if path:
             use_wal(self.db)
         self.db.executescript(SCHEMA)
-        for col in ("l2 TEXT", "book TEXT DEFAULT 'A'", "legs TEXT", "max_loss REAL", "crew TEXT"):
+        for col in ("l2 TEXT", "book TEXT DEFAULT 'A'", "legs TEXT", "max_loss REAL", "crew TEXT", "setups TEXT"):
             try:
                 self.db.execute(f"ALTER TABLE trades ADD COLUMN {col}")
             except sqlite3.OperationalError:
@@ -81,14 +81,15 @@ class Journal:
             raise
 
     def _insert_trade(self, session, mode, p, book, d, basis, crew) -> None:
+        tag = getattr(p, "setups", None)          # book A only: momentum break / FVG active at the entry
         self.db.execute(
             "INSERT INTO trades (session,mode,contract,occ,setup,qty,entry,opened_ts,closed_ts,realized,fees,pnl,pnl_pct,peak,"
-            "exit_reason,strike_reason,entry_reasons,fills,l2,book,legs,max_loss,crew) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "exit_reason,strike_reason,entry_reasons,fills,l2,book,legs,max_loss,crew,setups) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (session, mode, d["contract"], d["occ"], p.setup, p.qty_initial, p.entry, p.opened_ts, p.closed_ts,
              p.realized, p.fees, p.realized - p.fees, (p.realized - p.fees) / basis if basis else 0, p.peak,
              p.exit_reason, p.strike_reason, json.dumps(p.entry_reasons), json.dumps(p.fills), json.dumps(p.l2),
              book, json.dumps(d["legs"]) if "legs" in d else None, getattr(p, "risk_basis", None),
-             json.dumps(crew) if crew else None))
+             json.dumps(crew) if crew else None, json.dumps(tag) if tag else None))
 
     def record_quotes(self, rows: list[tuple]) -> None:
         if rows:

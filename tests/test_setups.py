@@ -87,3 +87,114 @@ def test_the_zone_holding_the_price_is_named_before_a_newer_one():
     assert len(zones) >= 2
     assert tr.tag(now, 102.0)["zone"] == [100.5, 103] and tr.tag(now, 102.0)["in_zone"]
     assert tr.tag(now, 108.5)["zone"] == [zones[-1]["bot"], zones[-1]["top"]]
+
+
+# ---------------------------------------------------------------- the engine: tag, payloads, restart, never a trade
+import asyncio
+import copy
+import json
+import logging
+import sqlite3
+
+from agentdesk.__main__ import build
+from agentdesk.config import load_config
+from agentdesk.exits import ExitIntent
+from agentdesk.journal import Journal
+from agentdesk.strategy import EntrySignal
+
+from test_engine_journal_bars import bar1m, history, restarted, taps
+from test_safety import engine, open_pos, run
+from test_sleep import beat_and_finish, slept
+
+NOTHING = {"mb": [], "fvg": []}
+
+
+def jumpy(until=(10, 24)):
+    """history() with two hard pushes on Monday, so there is something to rebuild."""
+    out, off = [], 0.0
+    for b in history(today_until=until):
+        if b.t in (ct_ts(MON, 9, 36), ct_ts(MON, 10, 11)):
+            out.append(bar1m(b.t, b.o + off, b.c + off + 2.5))
+            off += 2.5
+        else:
+            out.append(bar1m(b.t, b.o + off, b.c + off))
+    return out
+
+
+def enter(e, now=ct_ts(MON, 10, 24)):
+    e.feed.t = now
+    run(e.enter(EntrySignal("call", "SWING", now, e.price, "1m", ("1m", 1))))
+
+
+def test_an_entry_carries_the_tag_to_the_page_and_the_journal():
+    e, _, _ = restarted(ct_ts(MON, 10, 24), jumpy())
+    seen = taps(e)
+    want = e.setups.tag(ct_ts(MON, 10, 24), e.price)
+    assert want["mb"] and want["fvg"]
+    enter(e)
+    pos = e.open[0][0]
+    assert pos.setups == want and next(x for x in seen if x["type"] == "position")["pos"]["setups"] == want
+    run(e.exit(pos, e.open[0][1], ExitIntent(pos.qty, "test", urgent=True), ct_ts(MON, 10, 25)))
+    assert json.loads(e.journal.trades()[0]["setups"]) == want
+    assert e.snapshot()["setups"] == e.setups.state() != NOTHING
+
+
+def test_an_old_journal_gains_the_column(tmp_path):
+    p = tmp_path / "j.db"
+    Journal(p).db.close()
+    db = sqlite3.connect(p)
+    db.execute("ALTER TABLE trades DROP COLUMN setups")
+    db.commit(); db.close()
+    e = engine()
+    e.journal = Journal(p)
+    pos = open_pos(e)
+    run(e.exit(pos, e.open[0][1], ExitIntent(pos.qty, "test", urgent=True), e.feed.t))
+    assert e.journal.trades()[0]["setups"] is None                 # opened without the tracker: no tag
+
+
+def test_a_restart_and_a_refill_rebuild_the_same_signals():
+    whole, _, _ = restarted(ct_ts(MON, 10, 24), jumpy())
+    assert len(whole.setups.state()["fvg"]) >= 2
+    e, _, _ = restarted(ct_ts(MON, 10, 2, 20), jumpy(until=(10, 2)))
+    assert e.setups.state() != whole.setups.state()
+    slept(e, ct_ts(MON, 10, 2, 50), ct_ts(MON, 10, 21, 30), jumpy())
+    e.inline = False
+    e._second_at = ct_ts(MON, 10, 2, 50)
+    from test_engine_journal_bars import beat
+    beat(e, ct_ts(MON, 10, 23, 30))
+    beat_and_finish(e, ct_ts(MON, 10, 24, 25))
+    assert e.setups.state() == whole.setups.state()
+
+
+class Broken:
+    def __getattr__(self, name):
+        raise RuntimeError("boom")
+
+
+def test_a_broken_tracker_never_blocks_an_entry(caplog):
+    e, _, _ = restarted(ct_ts(MON, 10, 24), jumpy())
+    e.setups = Broken()
+    with caplog.at_level(logging.WARNING, logger="agentdesk.engine"):
+        run(e._on_bar(bar1m(ct_ts(MON, 10, 24), e.price, e.price)))
+        enter(e, ct_ts(MON, 10, 25))
+    assert e.open and e.open[0][0].setups is None and e.snapshot()["setups"] == NOTHING
+    assert len([r for r in caplog.records if "boom" in r.getMessage()]) == 1
+    assert not e._streaks and not e.risk.st.halted
+
+
+def sim_trades(broken):
+    engine, bus = build(copy.deepcopy(load_config()), "sim", 0, 3, "2026-09-28")
+    engine.inline = True
+    if broken:
+        engine.setups = Broken()
+    asyncio.run(engine.run())
+    ts = engine.journal.trades()
+    rows = [{k: v for k, v in t.items() if k != "setups"} for t in ts]
+    return rows, [t["setups"] for t in ts if t["book"] == "A"], engine.risk.st.day_pnl
+
+
+@pytest.mark.slow
+def test_a_simulated_day_trades_the_same_with_and_without_the_signals():
+    (a, tags, pa), (b, none, pb) = sim_trades(False), sim_trades(True)
+    assert a and a == b and pa == pb
+    assert len(tags) >= 10 and all(tags) and not any(none)
