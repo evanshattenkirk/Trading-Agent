@@ -172,7 +172,7 @@ def m1(sym="TLT", days=5, cost=1.0, fill="close"):
             i, j = i + 1, j + 1
         if i < 0 or j >= len(df):
             continue
-        out[df.index[t]] = px[j] / px[i] - 1 - cash[t - days + 1:t + 1].sum() - 2 * cost * BP
+        out[df.index[t]] = px[j] / px[i] - 1 - cash[i + 1:j + 1].sum() - 2 * cost * BP
     return pd.Series(out)
 
 

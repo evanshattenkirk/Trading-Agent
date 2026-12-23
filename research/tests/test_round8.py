@@ -119,3 +119,14 @@ def test_full_months_drops_the_partial_first_and_open_last_month():
     idx = pd.date_range("2026-10-15", "2026-12-22")
     x = pd.Series(1.0, index=pd.period_range("2026-10", "2026-12", freq="M"))
     assert [str(p) for p in r8.full_months(x, idx).index] == ["2026-11"]
+
+
+def test_m1_charges_cash_over_the_sessions_actually_held(monkeypatch):
+    idx = pd.bdate_range("2026-09-01", "2026-10-30")
+    flat = pd.DataFrame({"adj": 100.0, "aopen": 100.0}, index=idx)
+    monkeypatch.setattr(r8, "load", lambda s: flat)
+    monkeypatch.setattr(r8, "cash_daily", lambda i: pd.Series(np.arange(len(i)) * 1e-4, index=i))
+    t = idx.get_loc(pd.Timestamp("2026-09-30"))
+    close, opened = r8.m1(cost=0)[idx[t]], r8.m1(cost=0, fill="open")[idx[t]]
+    assert close == pytest.approx(-sum(range(t - 4, t + 1)) * 1e-4)
+    assert opened == pytest.approx(-sum(range(t - 3, t + 2)) * 1e-4)

@@ -40,7 +40,7 @@ All after costs of 1 bp a side (T1: 2 bp). M1 is the return over cash.
 - **The last 12 months lost 3.0%** (sum of monthly returns); September 2026 alone lost 3.4%. 2022, 2023 and 2026 are down years.
 - **It is small.** $10,000 in TLT for five sessions a month has averaged about $36 a month since 2002 and $22 since 2019-12, on top
   of cash interest. The five worst months lost $350 to $410.
-- **Waiting for the next open costs a third** (fresh +14.4 bp, t 0.80). Orders belong near the 16:00 ET close.
+- **Waiting for the next open costs a third** (fresh +14.1 bp, t 0.78). Orders belong near the 16:00 ET close.
 - **Paper trading can't settle the statistics.** At the fresh Sharpe of 0.42 it would take about 26 years to reach t 2.13. Paper
   shows whether the fills and the plumbing work; the case for the edge is the history and the other countries.
 - IEF did better than TLT in the fresh period (+19.0 bp, Sharpe 0.82, t 2.08), as did the full window over 3 or 4 days. These
@@ -70,4 +70,5 @@ one 1c spread on IWM or QQQ takes most or all of it.
   match for TLT and IEF.
 - Changed after the freeze: the reported foreign and pre-1990 rows (amendment 1), and the five-day window slid through the month (in
   the JSON). No rule, period or bar changed.
+- From PR #80's review: the next-open rows now deduct cash over the shifted holding days (fresh was +14.4 bp); no verdict changed.
 - Not modelled: taxes (short-term gains) and the gap between a 15:55 ET order and the closing price.
