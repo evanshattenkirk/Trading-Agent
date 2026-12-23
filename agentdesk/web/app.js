@@ -158,15 +158,15 @@
   }
   function drawMarkers() {
     const out = [];
+    for (const m of S.setups.mb) {                       // on the bar that closed the break; neutral, so it isn't read as a trade; first, so arrows stack above it
+      const b = barForTs(m.from - 1);
+      if (b) out.push({ time: barTime(b), position: 'aboveBar', shape: 'circle', color: css('--ink-2'), text: 'MB', size: 0.6 });
+    }
     for (const mk of S.marks) {
       const b = barForTs(mk.ts);
       if (!b) continue;
       out.push({ time: barTime(b), position: mk.buy ? 'belowBar' : 'aboveBar', shape: mk.buy ? 'arrowUp' : 'arrowDown',
         color: mk.buy ? css('--up') : (mk.pnl >= 0 ? css('--accent') : css('--dn')), text: mk.text, size: 1 });
-    }
-    for (const m of S.setups.mb) {                       // on the bar that closed the break; neutral, so it isn't read as a trade
-      const b = barForTs(m.from - 1);
-      if (b) out.push({ time: barTime(b), position: 'aboveBar', shape: 'circle', color: css('--ink-2'), text: 'MB', size: 0.6 });
     }
     out.sort((a, b) => a.time - b.time);
     markersApi.setMarkers(out);

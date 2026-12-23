@@ -11,21 +11,25 @@ The rules are the tested ones (research/mb_fvg_prereg.md; research/tests/test_se
 from __future__ import annotations
 
 from collections import deque
+from datetime import time
 
 from .bars import Bar
-from .clock import session_date
+from .clock import ct_time, session_date
 
 LOOKBACK, MIN_BARS, ATR_N = 12, 6, 14
 BODY_ATR, TOP_FRAC, GAP_ATR = 1.0, 0.25, 0.25
 MB_ACTIVE, FVG_LIFE = 30 * 60, 60 * 60
 M5 = 300
+EARLY_CLOSE = time(12, 0)                  # CT, on the days in calendar.early_close
 
 
 class SetupTracker:
     """Fed closed 1-minute bars; builds its own 5-minute bars, so the live feed, a restart and a refill after the Mac
-    slept all give the same result. A 5-minute bar with a missing minute makes no signal."""
+    slept all give the same result. A 5-minute bar with a missing or partly seen minute makes no signal."""
 
-    def __init__(self):
+    def __init__(self, early_close=()):
+        self._early = {str(d) for d in early_close or ()}
+        self._partial: set[float] = set()        # minutes the engine saw only part of
         self._ranges: deque[float] = deque(maxlen=ATR_N)     # whole 5-minute bars, carried over from day to day
         self._day = None
         self.new_session()
@@ -36,7 +40,13 @@ class SetupTracker:
         self.mb: list[dict] = []
         self.fvg: list[dict] = []
 
+    def partial_minute(self, now: float) -> None:
+        """The engine started inside this minute: its bar misses the prints from before."""
+        self._partial.add(now // 60 * 60)
+
     def on_1m(self, b: Bar) -> None:
+        if str(session_date(b.t)) in self._early and ct_time(b.t) >= EARLY_CLOSE:
+            return                               # thin after-hours prints would shrink the next session's ATR
         if session_date(b.t) != self._day:
             self._day = session_date(b.t)
             self.new_session()
@@ -55,7 +65,7 @@ class SetupTracker:
 
     def _close(self) -> None:
         ms, self._cur = self._cur, []
-        t, whole = ms[0].t // M5 * M5, len(ms) == 5
+        t, whole = ms[0].t // M5 * M5, len(ms) == 5 and not any(m.t in self._partial for m in ms)
         o, h, l, c = ms[0].o, max(m.h for m in ms), min(m.l for m in ms), ms[-1].c
         prior = self._bars[-LOOKBACK:]
         self._bars.append((t, o, h, l, c, whole))
@@ -94,4 +104,4 @@ class SetupTracker:
         age = lambda x: int((now - x["from"]) // 60) if x else None
         return {"mb": mb is not None, "mb_age_min": age(mb), "fvg": z is not None,
                 "zone": [z["bot"], z["top"]] if z else None, "fvg_age_min": age(z), "in_zone": bool(inside),
-                "tapped": bool(z and z["tap"])}
+                "tapped": bool(z and z["tap"] and z["tap"] <= now)}

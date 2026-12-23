@@ -89,6 +89,28 @@ def test_the_zone_holding_the_price_is_named_before_a_newer_one():
     assert tr.tag(now, 108.5)["zone"] == [zones[-1]["bot"], zones[-1]["top"]]
 
 
+def test_a_pullback_after_the_entry_is_not_in_its_tag():
+    tr = SetupTracker()                                # the order took a minute to fill; the tag is as of the signal
+    now = feed(tr, MON, UP)
+    tr.on_1m(Bar("1m", now, 103.4, 103.4, 102.5, 103.2, 1.0, 1, now + 60))
+    assert tr.tag(now, 103.4)["tapped"] is False and tr.tag(now + 60, 103.2)["tapped"] is True
+
+
+def test_prints_after_an_early_close_are_ignored():
+    a, b = SetupTracker(early_close=[str(FRI)]), SetupTracker()
+    feed(a, FRI, QUIET, start=(10, 30)); feed(b, FRI, QUIET, start=(10, 30))       # up to 11:45
+    want = list(b._ranges)
+    feed(a, FRI, [100, 100.01] * 10, start=(12, 0))
+    assert list(a._ranges) == want
+
+
+def test_a_minute_only_partly_seen_never_makes_a_signal():
+    tr = SetupTracker()
+    tr.partial_minute(ct_ts(MON, 8, 30) + 60 * 87 + 50)                              # started 50 s into it
+    feed(tr, MON, UP)
+    assert tr.state()["fvg"] == [] and len(tr.state()["mb"]) == 1
+
+
 # ---------------------------------------------------------------- the engine: tag, payloads, restart, never a trade
 import asyncio
 import copy
@@ -164,6 +186,11 @@ def test_a_restart_and_a_refill_rebuild_the_same_signals():
     beat(e, ct_ts(MON, 10, 23, 30))
     beat_and_finish(e, ct_ts(MON, 10, 24, 25))
     assert e.setups.state() == whole.setups.state()
+
+
+def test_the_minute_the_engine_starts_in_counts_as_partly_seen():
+    e, _, _ = restarted(ct_ts(MON, 10, 2, 50), jumpy(until=(10, 2)))
+    assert e.setups._partial == {ct_ts(MON, 10, 2)}
 
 
 class Broken:

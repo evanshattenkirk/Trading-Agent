@@ -78,7 +78,7 @@ class Engine:
         self.tick = TickBarBuilder(cfg["strategy"].get("tick_bar_effective") or cfg["strategy"]["tick_bar_size"], self.tick_tf)
         self.vwap = VWAP()
         self.levels = Levels()
-        self.setups = SetupTracker()               # momentum breaks and FVGs: shown and logged, never traded on
+        self.setups = SetupTracker((cfg.get("calendar") or {}).get("early_close"))   # momentum breaks and FVGs: shown and logged, never traded on
         self._setups_failed = False
         self.risk = RiskManager(cfg)
         self.open: list[tuple[Position, ExitPlan]] = []
@@ -177,6 +177,7 @@ class Engine:
     async def _warmup(self) -> None:
         now = self.feed.now()
         self._load_history(await self.feed.history_1m(self.cfg["data"]["history_days"]), now)
+        self._observe("partial_minute", now)
 
     def _load_history(self, hist: list[Bar], now: float, what: str = "Warm-up") -> None:
         hist = [b for b in hist if b.t + 60 <= now]     # a REST bar for the running minute is partial; live prints build it
@@ -336,7 +337,7 @@ class Engine:
         for tf, b in self.tb.items():
             b.late = late[tf]
         self.levels, self.vwap, px = Levels(), VWAP(), self.price
-        self.setups = SetupTracker()
+        self.setups = SetupTracker((self.cfg.get("calendar") or {}).get("early_close"))
         for tf in self.tb:
             self.bars[tf].clear()
         self._load_history(hist, now, "Missed bars")
