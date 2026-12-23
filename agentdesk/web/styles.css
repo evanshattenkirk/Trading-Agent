@@ -5,7 +5,7 @@
   --accent: #f0b44c; --accent-ink: #1a1408;
   --up: #26a69a; --dn: #ef5350; --warn: #e9a23b;
   --up-bg: rgba(38,166,154,.14); --dn-bg: rgba(239,83,80,.14); --warn-bg: rgba(233,162,59,.14); --acc-bg: rgba(240,180,76,.12);
-  --macd: #3987e5; --sig: #d95926; --rsi: #9085e9; --vwap: #f0b44c;
+  --macd: #3987e5; --sig: #d95926; --rsi: #9085e9; --vwap: #f0b44c; --fvg: #6ea8fe;
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --pixel: "Silkscreen", "JetBrains Mono", monospace;
@@ -19,7 +19,7 @@
     --accent: #a8680f; --accent-ink: #fff;
     --up: #1a8a7f; --dn: #d93b37; --warn: #b7730f;
     --up-bg: rgba(26,138,127,.10); --dn-bg: rgba(217,59,55,.10); --warn-bg: rgba(183,115,15,.12); --acc-bg: rgba(168,104,15,.10);
-    --macd: #2a78d6; --sig: #eb6834; --rsi: #4a3aa7; --vwap: #a8680f;
+    --macd: #2a78d6; --sig: #eb6834; --rsi: #4a3aa7; --vwap: #a8680f; --fvg: #2a6fd6;
   }
 }
 :root[data-theme="light"] {
@@ -29,7 +29,7 @@
   --accent: #a8680f; --accent-ink: #fff;
   --up: #1a8a7f; --dn: #d93b37; --warn: #b7730f;
   --up-bg: rgba(26,138,127,.10); --dn-bg: rgba(217,59,55,.10); --warn-bg: rgba(183,115,15,.12); --acc-bg: rgba(168,104,15,.10);
-  --macd: #2a78d6; --sig: #eb6834; --rsi: #4a3aa7; --vwap: #a8680f;
+  --macd: #2a78d6; --sig: #eb6834; --rsi: #4a3aa7; --vwap: #a8680f; --fvg: #2a6fd6;
 }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -116,6 +116,8 @@ body.dragging.h, body.dragging.h * { cursor: row-resize !important; }
 .sw { width: 12px; height: 2px; display: inline-block; border-radius: 1px; }
 .sw.macd { background: var(--macd); } .sw.sig { background: var(--sig); } .sw.rsi { background: var(--rsi); }
 .sw.vwap { background: repeating-linear-gradient(90deg, var(--vwap) 0 3px, transparent 3px 5px); }
+.sw.fvg { height: 9px; background: color-mix(in srgb, var(--fvg) 28%, transparent); border: 1px solid var(--fvg); }
+.sw.mb { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-2); }
 .chart { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
 
 .log-panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }

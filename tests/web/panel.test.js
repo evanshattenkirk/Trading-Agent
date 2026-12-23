@@ -146,3 +146,29 @@ test('the halt note says what stops and for how long', () => {
   assert.match(P.haltNote({ halted: true, halt_scope: 'account', halt_sticky: true }), /No book takes new entries today/);
   assert.match(P.haltNote({ halted: true, halt_scope: 'account', halt_sticky: false }), /until a restart/);
 });
+
+// Momentum breaks and FVGs, show and log only (Evan, 2026-12-23)
+test('a zone covers the bars it overlaps, clipped to the bars kept', () => {
+  const m = [0, 60, 120, 180, 240].map((t) => ({ tf: '1m', t: 1000 + t, end: 1060 + t }));
+  assert.deepStrictEqual(P.zoneSpan(m, 1060, 1180), [m[1], m[2]]);
+  assert.deepStrictEqual(P.zoneSpan(m, 1060, 9999), [m[1], m[4]]);     // still running: up to the last bar
+  assert.deepStrictEqual(P.zoneSpan(m, 0, 1090), [m[0], m[1]]);        // began before the first bar kept
+  assert.strictEqual(P.zoneSpan(m, 0, 1000), null);                    // all of it before the first bar
+  assert.strictEqual(P.zoneSpan(m, 5000, 6000), null);
+  assert.strictEqual(P.zoneSpan([], 0, 1), null);
+  const w = [{ t: 0, end: 900 }, { t: 900, end: 1800 }];               // 15m: the bars that hold it
+  assert.deepStrictEqual(P.zoneSpan(w, 600, 1000), [w[0], w[1]]);
+  const k = [{ i: 7, t: 100, end: 110.5 }, { i: 8, t: 111, end: 130 }, { i: 9, t: 131, end: 140 }];   // 144t
+  assert.deepStrictEqual(P.zoneSpan(k, 120, 135), [k[1], k[2]]);
+});
+
+test('the note on an entry says what was active', () => {
+  const none = { mb: false, mb_age_min: null, fvg: false, zone: null, fvg_age_min: null, in_zone: false, tapped: false };
+  assert.strictEqual(P.setupNote(none), 'no momentum break or FVG active');
+  assert.strictEqual(P.setupNote({ ...none, mb: true, mb_age_min: 12 }), 'momentum break 12 min ago');
+  assert.strictEqual(P.setupNote({ ...none, fvg: true, zone: [688.1, 688.42], fvg_age_min: 3 }), 'FVG 688.10–688.42 active');
+  assert.strictEqual(P.setupNote({ ...none, mb: true, mb_age_min: 0, fvg: true, zone: [1, 2], in_zone: true }),
+    'momentum break just now · inside FVG 1.00–2.00');
+  assert.strictEqual(P.setupNote(null), '');                           // a session or trade from before the tags
+  assert.strictEqual(P.setupNote(undefined), '');
+});
