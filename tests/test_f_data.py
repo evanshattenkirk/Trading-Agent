@@ -81,6 +81,31 @@ def test_daily_bars_skip_interpolated_and_are_cached_for_the_day(tmp_path):
     assert len(rh.calls) == n
 
 
+class DailyServer:
+    """Robinhood's documented day-bar rule: end_time is rounded down to 00:00Z and only bars that begin before it come
+    back, so T23:59:59Z leaves its own day out (book M's missed 2026-12-23 close, seen 2026-12-24)."""
+
+    DAYS = ("2026-12-21", "2026-12-22", "2026-12-23")
+
+    async def call(self, tool, args):
+        assert tool == "get_equity_historicals" and args["interval"] == "day"
+        start, end = args["start_time"][:10], args["end_time"][:10]
+        bar = {"open_price": "80", "high_price": "81", "low_price": "79", "close_price": "79.89", "volume": 1}
+        return {"results": [{"symbol": s, "bars": [{**bar, "begins_at": f"{d}T00:00:00Z"} for d in self.DAYS
+                                                   if start <= d < end]} for s in args["symbols"]]}
+
+
+def test_closes_include_the_last_day_asked_for(tmp_path):
+    d = data(tmp_path, DailyServer())
+    assert run(d.closes("TLT", date(2026, 12, 23), date(2026, 12, 23))) == {date(2026, 12, 23): 79.89}
+    assert list(run(d.closes("TLT", date(2026, 12, 21), date(2026, 12, 22)))) == [date(2026, 12, 21), date(2026, 12, 22)]
+
+
+def test_daily_bars_run_through_yesterday(tmp_path):
+    got = run(data(tmp_path, DailyServer()).daily_bars(["NVDA"], date(2026, 12, 24)))
+    assert [b["d"] for b in got["NVDA"]][-1] == date(2026, 12, 23)
+
+
 def test_or_volumes_come_from_1_minute_bars_and_are_cached(tmp_path):
     rh = RH()
     d = data(tmp_path, rh)

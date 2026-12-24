@@ -259,7 +259,7 @@ class RobinhoodEquityData:
         cached = self._read(path) or {}
         todo = [s for s in symbols if s not in cached]
         start = (datetime.combine(day, datetime.min.time()) - timedelta(days=50)).strftime("%Y-%m-%dT00:00:00Z")
-        end = (datetime.combine(day, datetime.min.time()) - timedelta(days=1)).strftime("%Y-%m-%dT23:59:59Z")
+        end = f"{day}T00:00:00Z"            # Robinhood rounds a day-bar end down to 00:00Z and leaves that day out
         for grp in _chunks(todo, 10):
             try:
                 data = await self._call("get_equity_historicals", {"symbols": grp, "start_time": start, "end_time": end,
@@ -275,8 +275,9 @@ class RobinhoodEquityData:
 
     async def closes(self, symbol: str, start: date, end: date) -> dict[date, float]:
         """Official daily closes from start to end (book M). Not cached: a bar that isn't out yet is asked for again."""
+        until = end + timedelta(days=1)     # the end is rounded down to 00:00Z and left out: ask up to the next day
         data = await self._call("get_equity_historicals", {"symbols": [symbol], "start_time": f"{start}T00:00:00Z",
-                                                           "end_time": f"{end}T23:59:59Z", "interval": "day",
+                                                           "end_time": f"{until}T00:00:00Z", "interval": "day",
                                                            "bounds": "regular"})
         return {date.fromisoformat(b["begins_at"][:10]): float(b["close_price"])
                 for b in _parse_bars(data, [symbol]).get(symbol, []) if b.get("close_price") is not None}
